@@ -1,0 +1,19 @@
+# Surcouche GCS : le data lake passe sur gs://immoscope-ai-datalake.
+#   docker compose -f docker-compose.yml -f docker-compose.gcp.yml up -d
+# Sur la VM GCE, les identifiants viennent du compte de service attaché (rien à monter).
+# En local, monter ses identifiants ADC (gcloud auth application-default login) :
+#   GCP_ADC_DIR=$HOME/.config/gcloud docker compose -f docker-compose.yml -f docker-compose.gcp.yml up -d
+
+x-gcp-env: &gcp-env
+  DATALAKE_URI: gs://immoscope-ai-datalake
+  GOOGLE_CLOUD_PROJECT: immoscope-ai
+
+services:
+  airflow-init:
+    environment: *gcp-env
+  airflow-webserver:
+    environment: *gcp-env
+  airflow-scheduler:
+    environment: *gcp-env
+    volumes:
+      - ${GCP_ADC_DIR:-./.gcp-empty}:/home/airflow/.config/gcloud:ro

@@ -1,0 +1,8 @@
+pyspark==3.5.3
+fsspec==2024.10.0
+s3fs==2024.10.0
+gcsfs==2024.10.0
+requests>=2.31
+pyarrow>=16
+pandas>=2.1
+elasticsearch==8.15.1
