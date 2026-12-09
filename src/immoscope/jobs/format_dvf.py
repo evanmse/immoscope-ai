@@ -16,7 +16,7 @@ def transform(df: DataFrame) -> DataFrame:
 
     Une mutation DVF peut couvrir plusieurs locaux (une ligne par local, même
     valeur foncière) : le prix au m² n'est calculé que pour les ventes portant
-    sur un seul logement (appartement ou maison).
+    sur un seul logement (appartement ou maison), dépendances comprises.
     """
     out = df.select(
         F.col("id_mutation").cast("string"),
@@ -36,15 +36,18 @@ def transform(df: DataFrame) -> DataFrame:
     )
     per_mutation = Window.partitionBy("id_mutation")
     residential = F.col("type_local").isin(*RESIDENTIAL)
+    # Caves et parkings (« Dépendance ») accompagnent souvent un appartement : ils
+    # n'empêchent pas le calcul. Un local commercial dans la même vente, si.
+    other_premises = F.col("type_local").isNotNull() & ~residential & (F.col("type_local") != "Dépendance")
     out = out.withColumn(
         "nb_logements_mutation", F.sum(residential.cast("int")).over(per_mutation)
     ).withColumn(
-        "nb_locaux_mutation", F.count(F.when(F.col("type_local").isNotNull(), 1)).over(per_mutation)
+        "nb_autres_locaux_mutation", F.sum(other_premises.cast("int")).over(per_mutation)
     )
     single_home = (
         residential
         & (F.col("nb_logements_mutation") == 1)
-        & (F.col("nb_locaux_mutation") == 1)
+        & (F.col("nb_autres_locaux_mutation") == 0)
         & (F.col("nature_mutation") == "Vente")
         & (F.col("surface_reelle_bati") > 9)
         & (F.col("valeur_fonciere") > 0)

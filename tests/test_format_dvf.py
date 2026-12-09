@@ -30,15 +30,25 @@ def test_price_per_m2_only_for_single_home_sales(spark):
         # vente d'un appartement seul : prix au m² calculé
         ("A", "2024-01-04", "Vente", "300000", "75020", "75120", "Paris 20e", "75", "p1",
          "Appartement", "50", "2", "2.4", "48.8"),
-        # vente groupée appartement + dépendance : pas de prix au m²
+        # appartement + cave : prix au m² calculé sur la ligne de l'appartement
         ("B", "2024-02-01", "Vente", "500000", "75011", "75111", "Paris 11e", "75", "p2",
-         "Appartement", "60", "3", "2.4", "48.8"),
+         "Appartement", "50", "3", "2.4", "48.8"),
         ("B", "2024-02-01", "Vente", "500000", "75011", "75111", "Paris 11e", "75", "p2",
          "Dépendance", None, None, "2.4", "48.8"),
+        # appartement + local commercial : pas de prix au m²
+        ("D", "2024-05-01", "Vente", "900000", "75003", "75103", "Paris 3e", "75", "p4",
+         "Appartement", "70", "3", "2.3", "48.8"),
+        ("D", "2024-05-01", "Vente", "900000", "75003", "75103", "Paris 3e", "75", "p4",
+         "Local industriel. commercial ou assimilé", "40", None, "2.3", "48.8"),
     ]))
-    prices = {r["id_mutation"]: r["prix_m2"] for r in df.select("id_mutation", "prix_m2").collect()}
-    assert prices["A"] == 6000.0
-    assert prices["B"] is None
+    prices = {
+        (r["id_mutation"], r["type_local"]): r["prix_m2"]
+        for r in df.select("id_mutation", "type_local", "prix_m2").collect()
+    }
+    assert prices[("A", "Appartement")] == 6000.0
+    assert prices[("B", "Appartement")] == 10000.0
+    assert prices[("B", "Dépendance")] is None
+    assert prices[("D", "Appartement")] is None
 
 
 def test_quality_rejects_negative_price(spark):
