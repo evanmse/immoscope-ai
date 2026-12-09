@@ -108,6 +108,10 @@ services:
       I18N_LOCALE: fr-FR
       SERVER_PUBLICBASEURL: ${KIBANA_PUBLIC_URL:-http://localhost:5601}
       TELEMETRY_OPTIN: "false"
+      # Pas de bandeaux (télémétrie, « données non sécurisées ») pendant la démo : Elasticsearch
+      # n'est joignable que depuis le réseau Docker, Kibana est protégé par Caddy sur la VM.
+      TELEMETRY_ALLOWCHANGINGOPTINSTATUS: "false"
+      SECURITY_SHOWINSECURECLUSTERWARNING: "false"
     ports:
       - "${KIBANA_PORT:-5601}:5601"
     depends_on:

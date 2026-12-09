@@ -35,7 +35,7 @@ function Hero() {
             </li>
             <li className="kpi">
               <span className="kpi__val num">{nombre(s.nb_communes)}</span>
-              <span className="kpi__lbl">communes notées</span>
+              <span className="kpi__lbl">communes analysées</span>
             </li>
             <li className="kpi">
               <span className="kpi__val num">{compactNombre(s.nb_dpe_12m)}</span>
@@ -43,7 +43,7 @@ function Hero() {
             </li>
             <li className="kpi">
               <span className="kpi__val num">{eurM2(s.prix_m2_median_idf?.Appartement)}</span>
-              <span className="kpi__lbl">prix médian d’un appartement</span>
+              <span className="kpi__lbl">prix médian d’un appartement, ventes sur 12 mois jusqu’au {date(s.derniere_vente)}</span>
             </li>
           </ul>
         )}

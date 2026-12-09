@@ -3,7 +3,8 @@ import { MapContainer, TileLayer, ZoomControl, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import { CENTRE_IDF, TUILES } from '../lib/constants';
 
-/** Fond de carte CARTO light (tuiles OpenStreetMap, sans clé d'API). */
+/** Fond de carte OpenStreetMap (sans clé d'API). La molette ne zoome que si `molette` est vrai,
+ *  pour ne pas piéger le défilement de la page sur les cartes intégrées. */
 export function CarteBase({
   children,
   className,
@@ -12,6 +13,7 @@ export function CarteBase({
   interactive = true,
   preferCanvas = false,
   positionZoom = 'topleft',
+  molette = false,
 }: {
   children?: ReactNode;
   className?: string;
@@ -20,6 +22,7 @@ export function CarteBase({
   interactive?: boolean;
   preferCanvas?: boolean;
   positionZoom?: L.ControlPosition;
+  molette?: boolean;
 }) {
   return (
     <MapContainer
@@ -28,7 +31,7 @@ export function CarteBase({
       minZoom={8}
       maxZoom={17}
       className={['carte', TUILES.attenuer ? 'carte--attenuee' : '', className ?? ''].filter(Boolean).join(' ')}
-      scrollWheelZoom={interactive}
+      scrollWheelZoom={interactive && molette}
       dragging={interactive}
       doubleClickZoom={interactive}
       zoomControl={false}

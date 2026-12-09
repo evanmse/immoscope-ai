@@ -60,7 +60,9 @@ def date_histogram(field, label, interval="d"):
 def lens(obj_id, title, data_view, columns: dict, visualization: dict, vis_type: str, kql=""):
     state = {
         "datasourceStates": {"formBased": {"layers": {"l1": {
-            "columns": columns, "columnOrder": list(columns), "incompleteColumns": {}, "sampling": 1}}}},
+            # Lens exige les colonnes de regroupement avant les métriques dans columnOrder.
+            "columns": columns, "columnOrder": sorted(columns, key=lambda c: not columns[c]["isBucketed"]),
+            "incompleteColumns": {}, "sampling": 1}}}},
         "visualization": visualization,
         "query": {"query": kql, "language": "kuery"},
         "filters": [], "internalReferences": [], "adHocDataViews": {},
@@ -76,15 +78,19 @@ def metric_vis(obj_id, title, dv, col, kql=""):
                 "lnsMetric", kql)
 
 
-def xy(obj_id, title, dv, columns, x, ys, series="bar_horizontal", split=None, kql=""):
-    layer = {"layerId": "l1", "layerType": "data", "seriesType": series, "xAccessor": x, "accessors": ys,
+def xy(obj_id, title, dv, columns, x, ys, series="bar_horizontal", split=None, kql="", y_title=None):
+    layer = {"layerId": "l1", "layerType": "data", "seriesType": series, "accessors": ys,
              "position": "top", "showGridlines": False}
+    if x:
+        layer["xAccessor"] = x
     if split:
         layer["splitAccessor"] = split
     vis = {"legend": {"isVisible": bool(split) or len(ys) > 1, "position": "right"}, "valueLabels": "hide",
            "preferredSeriesType": series, "layers": [layer], "fittingFunction": "None",
            "axisTitlesVisibilitySettings": {"x": True, "yLeft": True, "yRight": True},
            "gridlinesVisibilitySettings": {"x": True, "yLeft": True, "yRight": True}}
+    if y_title:
+        vis["yTitle"] = y_title
     return lens(obj_id, title, dv, columns, vis, "lnsXY", kql)
 
 
@@ -102,10 +108,10 @@ def saved_objects() -> list[dict]:
         metric_vis("immo-kpi-communes", "Communes notées", "dv-communes",
                    metric("unique_count", "code_insee", "Communes notées", kql="immoscore >= 0")),
         metric_vis("immo-kpi-prix", "Prix médian au m² (appartements)", "dv-communes",
-                   metric("median", "prix_m2_median", "Prix médian au m² - appartements", kql=appart,
+                   metric("median", "prix_m2_median", "Prix au m², médiane des communes (appart.)", kql=appart,
                           decimals=0, suffix=" €")),
         metric_vis("immo-kpi-rendement", "Rendement brut médian (appartements)", "dv-communes",
-                   metric("median", "rendement_brut_pct", "Rendement brut médian", kql=appart,
+                   metric("median", "rendement_brut_pct", "Rendement brut, médiane des communes", kql=appart,
                           decimals=1, suffix=" %")),
         metric_vis("immo-kpi-dpe", "DPE reçus sur la période", "dv-dpe",
                    metric("sum", "nb_dpe", "DPE sur la période", decimals=0)),
@@ -139,10 +145,9 @@ def saved_objects() -> list[dict]:
             "c3": terms("type_local", "Type", 2, "c2")},
            "c1", ["c2"], series="line", split="c3"),
         xy("immo-modele-baseline", "Modèle ML contre baseline (MAE en €/m², plus bas = mieux)", "dv-modele",
-           {"c1": terms("date", "Run", 10, "c2", direction="asc", alphabetical=True),
-            "c2": metric("max", "modele.mae", "Modèle (gradient boosting)", decimals=0),
+           {"c2": metric("max", "modele.mae", "Modèle (gradient boosting)", decimals=0),
             "c3": metric("max", "baseline_metrics.mae", "Baseline (médiane communale)", decimals=0)},
-           "c1", ["c2", "c3"], series="bar"),
+           None, ["c2", "c3"], series="bar", y_title="MAE (€/m²)"),
         lens("immo-table-opportunites", "Meilleures opportunités (communes notées)", "dv-communes",
              {"c1": terms("nom_commune", "Commune", 40, "c2"),
               "c5": terms("type_local", "Type", 2, "c2"),
@@ -170,7 +175,10 @@ def saved_objects() -> list[dict]:
     for i, (oid, otype, x, y, w, h) in enumerate(layout):
         pid = f"p{i}"
         panels.append({"type": otype, "gridData": {"x": x, "y": y, "w": w, "h": h, "i": pid},
-                       "panelIndex": pid, "embeddableConfig": {"enhancements": {}},
+                       "panelIndex": pid,
+                       # Les tuiles KPI portent déjà leur libellé : pas de titre de panneau en double.
+                       "embeddableConfig": {"enhancements": {}, **({"hidePanelTitles": True}
+                                                                  if oid.startswith("immo-kpi") else {})},
                        "panelRefName": f"panel_{pid}"})
         refs.append({"name": f"{pid}:panel_{pid}", "type": otype, "id": oid})
     objs.append({
@@ -197,18 +205,21 @@ def map_object() -> dict:
         {"id": "communes", "type": "GEOJSON_VECTOR", "label": "ImmoScore des communes (appartements)",
          "visible": True, "alpha": 0.85, "minZoom": 0, "maxZoom": 24,
          "query": {"query": 'type_local : "Appartement" and immoscore >= 0', "language": "kuery"},
-         "sourceDescriptor": {"type": "ES_SEARCH_SOURCE", "id": "src-communes", "geoField": "location",
+         "sourceDescriptor": {"type": "ES_SEARCH", "id": "src-communes", "geoField": "location",
                               "indexPatternRefName": "layer_1_source_index_pattern",
                               "scalingType": "LIMIT", "sortField": "immoscore", "sortOrder": "desc",
-                              "topHitsSize": 1, "applyGlobalQuery": True, "applyGlobalTime": False,
+                              "filterByMapBounds": True, "topHitsSize": 1,
+                              "applyGlobalQuery": True, "applyGlobalTime": False,
                               "tooltipProperties": ["nom_commune", "immoscore", "rendement_brut_pct",
                                                     "prix_m2_median", "fiabilite"]},
          "style": {"type": "VECTOR", "isTimeAware": False, "properties": {
+             # Rampe explicite : rouge sous 40, orange, vert au-dessus de 65 (même lecture que l'application).
              "fillColor": {"type": "DYNAMIC", "options": {
-                 "color": "Red to Green", "colorCategory": "palette_0",
-                 "field": {"name": "immoscore", "origin": "source"}, "fieldMetaOptions": {"isEnabled": True,
-                                                                                         "sigma": 3},
-                 "type": "ORDINAL"}},
+                 "color": "Green to Red", "useCustomColorRamp": True,
+                 "customColorRamp": [{"stop": 0, "color": "#C0392B"}, {"stop": 40, "color": "#E67E22"},
+                                     {"stop": 55, "color": "#F1C40F"}, {"stop": 65, "color": "#27AE60"}],
+                 "field": {"name": "immoscore", "origin": "source"},
+                 "fieldMetaOptions": {"isEnabled": False, "sigma": 3}, "type": "ORDINAL"}},
              "lineColor": {"type": "STATIC", "options": {"color": "#FFFFFF"}},
              "lineWidth": {"type": "STATIC", "options": {"size": 1}},
              "iconSize": {"type": "STATIC", "options": {"size": 7}},
@@ -220,12 +231,12 @@ def map_object() -> dict:
         "attributes": {
             "title": "Carte de l'ImmoScore (appartements)", "description": "",
             "layerListJSON": json.dumps(layers),
-            "mapStateJSON": json.dumps({"zoom": 8.6, "center": {"lon": 2.45, "lat": 48.75},
+            "mapStateJSON": json.dumps({"zoom": 7.7, "center": {"lon": 2.5, "lat": 48.71},
                                         "timeFilters": {"from": "now-1y", "to": "now"},
                                         "refreshConfig": {"isPaused": True, "interval": 0},
                                         "query": {"query": "", "language": "kuery"}, "filters": [],
                                         "settings": {"autoFitToDataBounds": False}}),
-            "uiStateJSON": json.dumps({"isLayerTOCOpen": True, "openTOCDetails": []}),
+            "uiStateJSON": json.dumps({"isLayerTOCOpen": False, "openTOCDetails": []}),
         },
         "references": [{"name": "layer_1_source_index_pattern", "type": "index-pattern", "id": "dv-communes"}],
     }

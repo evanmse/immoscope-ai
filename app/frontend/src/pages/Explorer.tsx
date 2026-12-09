@@ -213,7 +213,7 @@ export default function Explorer() {
   return (
     <div className={sel ? 'explorer avec-panneau' : 'explorer'}>
       <div className="explorer__carte">
-        <CarteBase preferCanvas className="carte--pleine" positionZoom="topright">
+        <CarteBase preferCanvas molette className="carte--pleine" positionZoom="topright">
           <SuiviTaille dep={!!sel} />
           <Cadrage points={cadrage} maxZoom={11} margeGauche={360} />
           <VolerVers cible={cible} zoom={11} />

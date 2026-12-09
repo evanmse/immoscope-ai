@@ -265,11 +265,11 @@ export default function Methode() {
               <section id="sources" className="methode__section">
                 <h2 className="section-titre">Sources de données</h2>
                 <p className="prose">
-                  Six jeux de données publics, tous sous licence ouverte, couvrent les {m.departements.length} départements d’Île-de-France.
+                  {m.sources.length} jeux de données publics, sous licence ouverte (Licence Ouverte 2.0 ou ODbL), couvrent les {m.departements.length} départements d’Île-de-France.
                   {stats.data && (
                     <>
                       {' '}
-                      Au total, {nombre(stats.data.nb_ventes)} ventes et {nombre(stats.data.nb_dpe_12m)} DPE des 12 derniers mois alimentent les indicateurs de{' '}
+                      Au total, {nombre(stats.data.nb_ventes)} ventes DVF (5 ans) et {nombre(stats.data.nb_dpe_12m)} DPE des 12 derniers mois alimentent les indicateurs de{' '}
                       {nombre(stats.data.nb_communes)} communes.
                     </>
                   )}

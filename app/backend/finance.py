@@ -167,8 +167,8 @@ def explain(c: dict, sim: dict, p: Profil) -> tuple[list[str], list[str], list[s
     if c.get("fenetre_prix") == "24 mois":
         alertes.append("Prix calculé sur 24 mois faute de ventes suffisantes sur 12 mois")
 
-    type_label = "appartements" if p.type_local == "Appartement" else "maisons"
-    sources = [f"DVF : {c.get('nb_ventes_12m', 0)} ventes de {type_label} sur 12 mois "
+    type_label = "d'appartements" if p.type_local == "Appartement" else "de maisons"
+    sources = [f"DVF : {int(c.get('nb_ventes_12m') or 0):,} ventes {type_label} sur 12 mois ".replace(",", " ") +
                f"(jusqu'au {c.get('date_reference_ventes', '—')})"]
     if c.get("loyer_precision") == "commune":
         sources.append(f"Carte des loyers 2025 : loyer estimé sur {c.get('loyer_nb_annonces') or 0:,} annonces "
@@ -176,7 +176,7 @@ def explain(c: dict, sim: dict, p: Profil) -> tuple[list[str], list[str], list[s
     else:
         sources.append("Carte des loyers 2025 : loyer estimé sur une maille plus large que la commune")
     if c.get("nb_dpe_12m"):
-        sources.append(f"DPE ADEME : {c['nb_dpe_12m']:,} diagnostics sur 12 mois".replace(",", " "))
+        sources.append(f"DPE ADEME : {int(c['nb_dpe_12m']):,} diagnostics sur 12 mois".replace(",", " "))
     return raisons, alertes, sources
 
 

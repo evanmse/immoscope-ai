@@ -45,7 +45,8 @@ ENTITIES = {
         "source": ("real_estate", "price_history"),
         "id": lambda r: f"{r['code_insee']}-{r['type_local']}-{r['annee']}",
         "mapping": {"code_insee": KW, "nom_commune": NAME, "code_departement": KW, "type_local": KW,
-                    "annee": {"type": "integer"}, "date_annee": DATE},
+                    # keyword : Kibana affiche « 2021 » et non « 2,021 » ; le _source reste un entier.
+                    "annee": KW, "date_annee": DATE},
     },
     "dpe-quotidien": {
         "source": ("energy", "dpe_daily"),
@@ -155,7 +156,8 @@ def build_meta(dv: str, frames: dict[str, pd.DataFrame], model: dict) -> dict:
     sources = []
     for sid, group, entity, nom, prod, freq, url in SOURCES:
         man = read_manifest(group, entity, dv)
-        entry = {"id": sid, "nom": nom, "producteur": prod, "licence": man.get("licence"), "url": url,
+        licence = {"lov2": "Licence Ouverte 2.0", "odc-odbl": "ODbL"}.get(man.get("licence"), man.get("licence"))
+        entry = {"id": sid, "nom": nom, "producteur": prod, "licence": licence, "url": url,
                  "frequence": freq, "collecte": man.get("retrieved_at"),
                  "fichiers": len(man.get("files", [])),
                  "octets": sum(f.get("bytes", 0) for f in man.get("files", []))}
@@ -167,13 +169,18 @@ def build_meta(dv: str, frames: dict[str, pd.DataFrame], model: dict) -> dict:
             entry.update(periode=f"{w.get('start')} → {w.get('end')}", volume=man.get("rows"),
                          mise_a_jour_source=man.get("dataset_updated_at"))
         elif sid == "loyers":
-            entry.update(periode="millésime 2025 (annonces 2024)")
+            entry.update(periode="millésime 2025 (annonces 2024)", volume=None)
         else:
-            entry.update(periode=f"collecte du {dv}")
+            files = man.get("files", [])
+            rows = sum(f.get("rows", f.get("communes", 0)) for f in files) or None
+            if sid == "communes":
+                rows = int(frames["communes"]["code_insee"].nunique())
+            entry.update(periode=f"collecte du {dv}", volume=rows)
         sources.append(entry)
 
     communes = frames["communes"]
     dpe = frames["dpe-quotidien"]
+    sales = frames["ventes"]
     scored = communes[communes["immoscore"].notna()]
     return {
         "date_version": dv,
@@ -188,8 +195,10 @@ def build_meta(dv: str, frames: dict[str, pd.DataFrame], model: dict) -> dict:
             "nb_dpe_12m": int(dpe["nb_dpe"].sum()),
             "dernier_dpe": str(pd.to_datetime(dpe["date"]).max().date()),
             "derniere_vente": str(pd.to_datetime(communes["date_reference_ventes"]).max().date()),
+            # Médiane des ventes réelles des 12 derniers mois (pas la médiane des médianes
+            # communales, qui donnerait autant de poids à un village qu'à Paris).
             "prix_m2_median_region": {
-                t: _clean(g["prix_m2_median"].median()) for t, g in communes.groupby("type_local")
+                t: _clean(round(g["prix_m2"].median())) for t, g in sales.groupby("type_local")
             },
         },
         "indexe_le": datetime.now().astimezone().isoformat(),

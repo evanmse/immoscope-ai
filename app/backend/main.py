@@ -205,14 +205,28 @@ def opportunites(code_insee: str | None = None, type_local: Literal["Appartement
     return {"items": items}
 
 
+class HashedAssets(StaticFiles):
+    """Fichiers Vite nommés par empreinte : cache navigateur d'un an, sans revalidation."""
+
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        if response.status_code == 200:
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        return response
+
+
 if STATIC.exists():
-    app.mount("/assets", StaticFiles(directory=STATIC / "assets"), name="assets")
+    app.mount("/assets", HashedAssets(directory=STATIC / "assets"), name="assets")
+    ROOT = STATIC.resolve()
+    # index.html est revalidé à chaque visite : après un déploiement, le navigateur ne doit pas
+    # garder une page qui pointe vers des bundles qui n'existent plus.
+    NO_CACHE = {"Cache-Control": "no-cache"}
 
     @app.get("/{path:path}", include_in_schema=False)
     def spa(path: str):
         if path.startswith("api/"):
             raise HTTPException(404, "route inconnue")
-        target = STATIC / path
-        if path and target.is_file():
+        target = (STATIC / path).resolve()
+        if path and target.is_file() and target.is_relative_to(ROOT) and target.name != "index.html":
             return FileResponse(target)
-        return FileResponse(STATIC / "index.html")
+        return FileResponse(STATIC / "index.html", headers=NO_CACHE)
