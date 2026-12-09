@@ -34,3 +34,33 @@ def check_transactions(df: DataFrame) -> None:
         stats["absurd_price_m2"] > stats["rows"] * 0.001,
         f"transactions : {stats['absurd_price_m2']} prix au m² > 100 000 €",
     )
+
+
+def check_table(
+    df: DataFrame,
+    name: str,
+    key: list[str],
+    not_null: tuple[str, ...] = (),
+    ranges: dict[str, tuple[float, float]] | None = None,
+    max_out_of_range: float = 0.001,
+    min_rows: int = 1,
+) -> int:
+    """Contrôle générique d'une table formatée : volume, unicité de la clé,
+    colonnes obligatoires, valeurs dans une plage plausible. Renvoie le nombre de lignes."""
+    ranges = ranges or {}
+    aggs = [F.count(F.lit(1)).alias("rows"), F.countDistinct(*[F.col(k) for k in key]).alias("keys")]
+    aggs += [F.sum(F.col(c).isNull().cast("int")).alias(f"null_{c}") for c in (*key, *not_null)]
+    aggs += [
+        F.sum(((F.col(c) < lo) | (F.col(c) > hi)).cast("int")).alias(f"range_{c}")
+        for c, (lo, hi) in ranges.items()
+    ]
+    stats = df.agg(*aggs).first()
+    rows = stats["rows"]
+    _fail_if(rows < min_rows, f"{name} : {rows} lignes (minimum {min_rows})")
+    _fail_if(stats["keys"] != rows, f"{name} : {rows - stats['keys']} doublons sur la clé {key}")
+    for c in (*key, *not_null):
+        _fail_if(stats[f"null_{c}"] > 0, f"{name} : {stats[f'null_{c}']} valeurs vides dans {c}")
+    for c, (lo, hi) in ranges.items():
+        bad = stats[f"range_{c}"] or 0
+        _fail_if(bad > rows * max_out_of_range, f"{name} : {bad} valeurs de {c} hors de [{lo}, {hi}]")
+    return rows

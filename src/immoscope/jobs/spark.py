@@ -13,10 +13,10 @@ from pyspark.sql import SparkSession
 
 from immoscope import datalake
 
-CONNECTORS = {
-    "gs://": "com.google.cloud.bigdataoss:gcs-connector:hadoop3-2.2.21",
-    "s3://": "org.apache.hadoop:hadoop-aws:3.3.4",
-}
+# GCS : jar « shaded » de Google déposé dans l'image (le jar Maven non shaded entre en
+# conflit avec la version de Guava livrée avec Spark). S3/MinIO : résolu depuis Maven.
+GCS_CONNECTOR_JAR = os.environ.get("GCS_CONNECTOR_JAR", "/opt/spark-jars/gcs-connector-hadoop3-2.2.21.jar")
+S3_PACKAGE = "org.apache.hadoop:hadoop-aws:3.3.4"
 
 
 def to_spark_uri(uri: str) -> str:
@@ -31,12 +31,20 @@ def session(app_name: str) -> SparkSession:
         .config("spark.driver.memory", os.environ.get("SPARK_DRIVER_MEMORY", "2g"))
         .config("spark.sql.session.timeZone", "UTC")
         .config("spark.sql.sources.partitionOverwriteMode", "dynamic")
+        # Dates anciennes (gares mises en service au XIXe siècle) : calendrier grégorien proleptique.
+        .config("spark.sql.parquet.datetimeRebaseModeInWrite", "CORRECTED")
+        .config("spark.sql.parquet.int96RebaseModeInWrite", "CORRECTED")
+        .config("spark.sql.execution.arrow.pyspark.enabled", "true")
+        .config("spark.sql.shuffle.partitions", os.environ.get("SPARK_SHUFFLE_PARTITIONS", "32"))
+        .config("spark.ui.showConsoleProgress", "false")
         .config("spark.hadoop.fs.gs.impl", "com.google.cloud.hadoop.fs.gcs.GoogleHadoopFileSystem")
-        .config("spark.hadoop.google.cloud.auth.type", "APPLICATION_DEFAULT")
+        .config("spark.hadoop.fs.AbstractFileSystem.gs.impl", "com.google.cloud.hadoop.fs.gcs.GoogleHadoopFS")
     )
-    packages = [pkg for scheme, pkg in CONNECTORS.items() if datalake.root().startswith(scheme)]
-    if packages:
-        builder = builder.config("spark.jars.packages", ",".join(packages))
+    root = datalake.root()
+    if root.startswith("gs://"):
+        builder = builder.config("spark.jars", GCS_CONNECTOR_JAR)
+    elif root.startswith("s3://"):
+        builder = builder.config("spark.jars.packages", S3_PACKAGE)
     endpoint = os.environ.get("S3_ENDPOINT_URL")
     if endpoint:
         builder = (
@@ -47,3 +55,16 @@ def session(app_name: str) -> SparkSession:
             .config("spark.hadoop.fs.s3a.secret.key", os.environ.get("AWS_SECRET_ACCESS_KEY", ""))
         )
     return builder.getOrCreate()
+
+
+def write_parquet(df, uri: str, partition_by: str | None = None) -> None:
+    """Réécrit entièrement le dossier de version (idempotence, même si le périmètre change)."""
+    datalake.delete_prefix(uri)
+    writer = df.write.mode("overwrite")
+    if partition_by:
+        writer = writer.partitionBy(partition_by)
+    writer.parquet(to_spark_uri(uri))
+
+
+def read_parquet(spark, uri: str):
+    return spark.read.parquet(to_spark_uri(uri))

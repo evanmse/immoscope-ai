@@ -1,19 +1,61 @@
-# Surcouche GCS : le data lake passe sur gs://immoscope-ai-datalake.
+# Surcouche cloud : data lake sur GCS + HTTPS public via Caddy (VM GCE).
 #   docker compose -f docker-compose.yml -f docker-compose.gcp.yml up -d
-# Sur la VM GCE, les identifiants viennent du compte de service attaché (rien à monter).
+# Sur la VM, les identifiants GCS viennent du compte de service attaché (rien à monter).
 # En local, monter ses identifiants ADC (gcloud auth application-default login) :
 #   GCP_ADC_DIR=$HOME/.config/gcloud docker compose -f docker-compose.yml -f docker-compose.gcp.yml up -d
+#
+# Variables du .env de la VM : DOMAIN (ex. 34-156-207-17.sslip.io), DEMO_USER,
+# KIBANA_AUTH_HASH (bcrypt, `caddy hash-password`), KIBANA_PUBLIC_URL, AIRFLOW_PUBLIC_URL.
 
 x-gcp-env: &gcp-env
   DATALAKE_URI: gs://immoscope-ai-datalake
   GOOGLE_CLOUD_PROJECT: immoscope-ai
+  SPARK_DRIVER_MEMORY: 4g
+  AIRFLOW__WEBSERVER__BASE_URL: ${AIRFLOW_PUBLIC_URL:-http://localhost:8088}
 
 services:
   airflow-init:
     environment: *gcp-env
   airflow-webserver:
     environment: *gcp-env
+    ports: !override
+      - "127.0.0.1:${AIRFLOW_PORT:-8088}:8080"
   airflow-scheduler:
     environment: *gcp-env
     volumes:
       - ${GCP_ADC_DIR:-./.gcp-empty}:/home/airflow/.config/gcloud:ro
+
+  elasticsearch:
+    environment:
+      ES_JAVA_OPTS: -Xms2g -Xmx2g
+
+  kibana:
+    ports: !override
+      - "127.0.0.1:${KIBANA_PORT:-5601}:5601"
+
+  app:
+    ports: !override
+      - "127.0.0.1:${APP_PORT:-8000}:8000"
+
+  caddy:
+    image: caddy:2.8-alpine
+    environment:
+      DOMAIN: ${DOMAIN}
+      DEMO_USER: ${DEMO_USER:-immoscope}
+      KIBANA_AUTH_HASH: ${KIBANA_AUTH_HASH}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - app
+      - kibana
+      - airflow-webserver
+    restart: unless-stopped
+
+volumes:
+  caddy-data:
+  caddy-config:

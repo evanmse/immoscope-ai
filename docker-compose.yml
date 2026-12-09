@@ -1,5 +1,9 @@
 # ImmoScope AI : toute la stack démarre avec `docker compose up -d`.
 # Data lake local par défaut (./datalake) ; pour GCS, ajouter docker-compose.gcp.yml.
+#
+#   Airflow     http://localhost:8088   (identifiants : AIRFLOW_ADMIN_USER / AIRFLOW_ADMIN_PASSWORD du .env)
+#   Application http://localhost:8000
+#   Kibana      http://localhost:5601
 
 x-airflow-common: &airflow-common
   build: ./airflow
@@ -10,9 +14,13 @@ x-airflow-common: &airflow-common
     AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres/airflow
     AIRFLOW__CORE__LOAD_EXAMPLES: "false"
     AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"
+    AIRFLOW__CORE__PARALLELISM: "8"
     AIRFLOW__WEBSERVER__EXPOSE_CONFIG: "false"
+    AIRFLOW__WEBSERVER__ENABLE_PROXY_FIX: "true"
+    AIRFLOW__WEBSERVER__INSTANCE_NAME: "ImmoScope AI"
     PYTHONPATH: /opt/airflow/src
     ELASTICSEARCH_URL: http://elasticsearch:9200
+    KIBANA_URL: http://kibana:5601
   volumes:
     - ./dags:/opt/airflow/dags
     - ./src:/opt/airflow/src
@@ -45,11 +53,13 @@ services:
     command:
       - -c
       - |
-        mkdir -p /opt/airflow/datalake/data
+        mkdir -p /opt/airflow/datalake/data /opt/airflow/logs
+        chown -R "$${AIRFLOW_UID:-50000}:0" /opt/airflow/logs /opt/airflow/datalake /home/airflow/.ivy2
         airflow db migrate
         airflow users create --role Admin --username "$${AIRFLOW_ADMIN_USER}" \
           --password "$${AIRFLOW_ADMIN_PASSWORD}" --firstname Immo --lastname Scope \
           --email admin@example.org || true
+        airflow pools set spark 2 "Jobs Spark : deux à la fois pour la mémoire"
     user: "0:0"
     restart: "no"
 
@@ -80,7 +90,7 @@ services:
     environment:
       discovery.type: single-node
       xpack.security.enabled: "false"
-      ES_JAVA_OPTS: -Xms1g -Xmx1g
+      ES_JAVA_OPTS: -Xms${ES_HEAP:-1g} -Xmx${ES_HEAP:-1g}
     volumes:
       - es-data:/usr/share/elasticsearch/data
     ports:
@@ -95,8 +105,23 @@ services:
     image: docker.elastic.co/kibana/kibana:8.15.3
     environment:
       ELASTICSEARCH_HOSTS: '["http://elasticsearch:9200"]'
+      I18N_LOCALE: fr-FR
+      SERVER_PUBLICBASEURL: ${KIBANA_PUBLIC_URL:-http://localhost:5601}
+      TELEMETRY_OPTIN: "false"
     ports:
       - "${KIBANA_PORT:-5601}:5601"
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    restart: unless-stopped
+
+  app:
+    build: ./app
+    image: immoscope-app:local
+    environment:
+      ELASTICSEARCH_URL: http://elasticsearch:9200
+    ports:
+      - "${APP_PORT:-8000}:8000"
     depends_on:
       elasticsearch:
         condition: service_healthy

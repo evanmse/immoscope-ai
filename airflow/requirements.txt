@@ -6,3 +6,5 @@ requests>=2.31
 pyarrow>=16
 pandas>=2.1
 elasticsearch==8.15.1
+scikit-learn==1.5.2
+joblib>=1.4

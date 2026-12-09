@@ -1,0 +1,31 @@
+# HTTPS automatique (Let's Encrypt) sur des noms sslip.io pointant vers l'IP de la VM.
+(securite) {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+}
+
+# Application : publique, lecture seule, données ouvertes uniquement.
+immoscope.{$DOMAIN} {
+	import securite
+	reverse_proxy app:8000
+}
+
+# Airflow : authentification Airflow (compte créé par airflow-init).
+airflow.{$DOMAIN} {
+	import securite
+	reverse_proxy airflow-webserver:8080
+}
+
+# Kibana : pas de sécurité X-Pack en single-node, donc mot de passe devant.
+kibana.{$DOMAIN} {
+	import securite
+	basic_auth {
+		{$DEMO_USER} {$KIBANA_AUTH_HASH}
+	}
+	reverse_proxy kibana:5601
+}

@@ -6,7 +6,7 @@ from pyspark.sql import DataFrame, Window
 from pyspark.sql import functions as F
 
 from immoscope import datalake, quality
-from immoscope.jobs.spark import session, to_spark_uri
+from immoscope.jobs.spark import session, to_spark_uri, write_parquet
 
 RESIDENTIAL = ("Appartement", "Maison")
 
@@ -57,12 +57,14 @@ def transform(df: DataFrame) -> DataFrame:
     )
 
 
-def run(date_version: str) -> str:
+def run(date_version: str) -> dict:
     spark = session("immoscope-format-dvf")
     src = to_spark_uri(datalake.path("raw", "real_estate", "dvf", date_version)) + "/*/*.csv.gz"
     dst_uri = datalake.path("formatted", "real_estate", "transactions", date_version)
 
-    df = transform(spark.read.option("header", True).csv(src))
+    df = transform(spark.read.option("header", True).csv(src)).cache()
     quality.check_transactions(df)
-    df.write.mode("overwrite").partitionBy("code_departement").parquet(to_spark_uri(dst_uri))
-    return dst_uri
+    write_parquet(df, dst_uri, partition_by="code_departement")
+    rows = df.count()
+    df.unpersist()
+    return {"path": dst_uri, "rows": rows}

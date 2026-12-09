@@ -1,0 +1,50 @@
+/* Jetons de design ImmoScope : une seule couleur d'accent (indigo), l'échelle rouge → vert est réservée aux scores. */
+:root {
+  --police: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --police-code: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+  --c-fond: #f4f5f8;
+  --c-surface: #ffffff;
+  --c-surface-2: #f8f9fb;
+  --c-ligne: #e3e6ec;
+  --c-ligne-forte: #cdd2db;
+  --c-piste: #eceef2;
+
+  --c-encre: #1a2130;
+  --c-encre-2: #566072;
+  --c-encre-3: #7f8797;
+
+  --c-accent: #2f3c8f;
+  --c-accent-fort: #232d73;
+  --c-accent-doux: #eef0fa;
+  --c-accent-ligne: #cbd0ee;
+  --c-focus: rgba(47, 60, 143, 0.22);
+
+  --c-positif: #157a43;
+  --c-positif-fond: #e8f5ed;
+  --c-negatif: #b42d24;
+  --c-negatif-fond: #fdeeec;
+  --c-alerte: #8a5300;
+  --c-alerte-fond: #fdf4e1;
+  --c-alerte-ligne: #f0dcae;
+
+  --r-panneau: 12px;
+  --r-ctrl: 8px;
+  --r-pilule: 999px;
+
+  --ombre-flottante: 0 10px 28px rgba(26, 33, 48, 0.12), 0 1px 3px rgba(26, 33, 48, 0.08);
+  --ombre-legere: 0 1px 2px rgba(26, 33, 48, 0.06);
+
+  --t-xs: 12px;
+  --t-s: 13px;
+  --t-m: 14px;
+  --t-base: 15px;
+  --t-l: 17px;
+  --t-xl: 22px;
+  --t-2xl: 28px;
+  --t-3xl: 38px;
+
+  --largeur-max: 1440px;
+  --gouttiere: 32px;
+  --hauteur-nav: 60px;
+}

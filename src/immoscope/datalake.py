@@ -88,3 +88,35 @@ def delete_prefix(uri: str) -> None:
     fs, p = filesystem(uri)
     if fs.exists(p):
         fs.rm(p, recursive=True)
+
+
+def read_parquet(uri: str, **kwargs):
+    """Lecture pandas d'un dossier Parquet (partitions Hive comprises)."""
+    import pandas as pd
+
+    return pd.read_parquet(uri, storage_options=storage_options(uri) or None, **kwargs)
+
+
+def write_parquet(df, uri: str, filename: str = "part-00000.parquet") -> str:
+    """Écriture pandas d'un fichier Parquet unique dans un dossier de version."""
+    import io
+
+    buf = io.BytesIO()
+    df.to_parquet(buf, index=False)
+    target = f"{uri}/{filename}"
+    write_bytes(target, buf.getvalue())
+    return target
+
+
+def read_json(uri: str):
+    import json
+
+    fs, p = filesystem(uri)
+    with fs.open(p, "rb") as f:
+        return json.loads(f.read())
+
+
+def write_json(uri: str, obj) -> None:
+    import json
+
+    write_bytes(uri, json.dumps(obj, indent=2, ensure_ascii=False, default=str).encode())
