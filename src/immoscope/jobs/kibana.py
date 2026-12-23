@@ -13,6 +13,8 @@ import time
 
 import requests
 
+from immoscope.es_auth import basic_auth
+
 log = logging.getLogger(__name__)
 DASHBOARD_ID = "immoscope-dashboard"
 VERSION = {"coreMigrationVersion": "8.8.0", "typeMigrationVersion": "8.9.0"}
@@ -23,6 +25,7 @@ DATA_VIEWS = {
     "dv-historique": ("immoscope-prix-historique", None, "Historique des prix"),
     "dv-dpe": ("immoscope-dpe-quotidien", "date", "DPE par jour"),
     "dv-modele": ("immoscope-modele", None, "Évaluations du modèle"),
+    "dv-valeur-verte": ("immoscope-valeur-verte", None, "Valeur verte (ventes x DPE)"),
 }
 
 
@@ -158,6 +161,14 @@ def saved_objects() -> list[dict]:
              {"layerId": "l1", "layerType": "data",
               "columns": [{"columnId": c} for c in ("c1", "c5", "c2", "c3", "c4", "c6")]},
              "lnsDatatable", kql='statut : "évalué"'),
+        xy("immo-valeur-verte", "Valeur verte : écart de prix au m² par étiquette DPE (ventes comparables)",
+           "dv-valeur-verte",
+           {"c1": terms("etiquette_dpe", "Étiquette DPE du logement vendu", 7, "c2", direction="asc",
+                        alphabetical=True),
+            "c2": metric("max", "ecart_prix_median_pct", "Écart de prix médian (%)", decimals=1, suffix=" %"),
+            "c3": terms("type_local", "Type", 2, "c2")},
+           "c1", ["c2"], series="bar", split="c3", kql='perimetre : "Île-de-France"',
+           y_title="Écart au prix médian de la commune (%)"),
     ]
     objs += vis
     objs.append(map_object())
@@ -170,6 +181,7 @@ def saved_objects() -> list[dict]:
         ("immo-dpe-jour", "lens", 0, 29, 32, 14), ("immo-dpe-repartition", "lens", 32, 29, 16, 14),
         ("immo-rendement-dep", "lens", 0, 43, 24, 14), ("immo-prix-annee", "lens", 24, 43, 24, 14),
         ("immo-table-opportunites", "lens", 0, 57, 32, 18), ("immo-modele-baseline", "lens", 32, 57, 16, 18),
+        ("immo-valeur-verte", "lens", 0, 75, 48, 14),
     ]
     panels, refs = [], []
     for i, (oid, otype, x, y, w, h) in enumerate(layout):
@@ -246,7 +258,7 @@ def wait_for_kibana(url: str, timeout: int = 600) -> None:
     deadline = time.time() + timeout
     while time.time() < deadline:
         try:
-            r = requests.get(f"{url}/api/status", timeout=10)
+            r = requests.get(f"{url}/api/status", timeout=10, auth=basic_auth())
             if r.ok and r.json().get("status", {}).get("overall", {}).get("level") == "available":
                 return
         except requests.RequestException:
@@ -260,13 +272,13 @@ def run(date_version: str | None = None) -> dict:
     wait_for_kibana(url)
     ndjson = "\n".join(json.dumps(o, ensure_ascii=False) for o in saved_objects()) + "\n"
     resp = requests.post(f"{url}/api/saved_objects/_import", params={"overwrite": "true"},
-                         headers={"kbn-xsrf": "immoscope"},
+                         headers={"kbn-xsrf": "immoscope"}, auth=basic_auth(),
                          files={"file": ("immoscope.ndjson", ndjson.encode(), "application/ndjson")}, timeout=120)
     resp.raise_for_status()
     body = resp.json()
     if not body.get("success"):
         raise RuntimeError(f"import Kibana partiel : {json.dumps(body.get('errors'))[:2000]}")
-    requests.post(f"{url}/api/kibana/settings", headers={"kbn-xsrf": "immoscope"}, timeout=30,
+    requests.post(f"{url}/api/kibana/settings", headers={"kbn-xsrf": "immoscope"}, timeout=30, auth=basic_auth(),
                   json={"changes": {"defaultIndex": "dv-communes",
                                     "defaultRoute": f"/app/dashboards#/view/{DASHBOARD_ID}",
                                     "dateFormat:tz": "Europe/Paris", "theme:darkMode": False}})

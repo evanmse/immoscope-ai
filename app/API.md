@@ -32,6 +32,11 @@ Fraîcheur des sources, métriques du modèle et hypothèses de calcul.
     "baseline": "médiane du prix au m² de la commune (par type de bien) sur la période d'entraînement",
     "importances": [{"variable": "latitude", "importance": 0.31}]
   },
+  "appariement": {"ventes_avec_adresse": 512000, "ventes_appariees": 201000, "taux_appariement_pct": 39.3,
+                  "appariements_surs": 150000, "dpe_avant_vente": 110000, "archive_dpe": "2026-12-23"},
+  "valeur_verte": [{"type_local": "Appartement", "etiquette_dpe": "B", "nb_ventes": 4200,
+                    "ecart_prix_median_pct": 9.8, "prix_m2_median": 6900}],
+  "part_ventes_avec_dpe_pct": {"train": 31.2, "test": 41.5},
   "ponderations": {"rentabilite": 30, "valorisation": 20, "dynamique": 15,
                    "attractivite": 15, "accessibilite": 10, "risques": 10},
   "hypotheses": {
@@ -154,6 +159,8 @@ Réponse :
 ## GET /api/opportunites?code_insee=93066&type_local=Appartement&limit=20
 
 Ventes récentes (période de test du modèle) vendues sous leur prix de référence prédit.
+Les écarts de plus de 50 % sont exclus (ventes presque toujours hors marché : viager, part
+indivise, vente entre proches).
 Ce sont des ventes passées, pas des annonces : elles montrent où le marché est moins cher
 que les caractéristiques des biens le laissent prévoir.
 

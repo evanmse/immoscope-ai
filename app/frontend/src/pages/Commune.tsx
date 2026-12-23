@@ -144,7 +144,7 @@ function Opportunites({ code, type }: { code: string; type: TypeLocal }) {
         Ventes récentes sous le prix de référence
       </h2>
       <p className="bloc-sous">
-        Ce sont des ventes passées ({pluriel}), pas des annonces : elles montrent où le marché a été moins cher que les caractéristiques des biens le laissaient prévoir. Le prix prédit est celui du modèle, avec son intervalle à 80 %.
+        Ce sont des ventes passées ({pluriel}), pas des annonces : elles montrent où le marché a été moins cher que les caractéristiques des biens le laissaient prévoir. Le prix prédit est celui du modèle, avec son intervalle à 80 %. Les écarts de plus de 50 % sont écartés : ce sont presque toujours des ventes hors marché (viager, part indivise, vente entre proches).
       </p>
       {opp.loading && <Chargement compact label="Chargement des ventes…" />}
       {opp.error && <Erreur compact error={opp.error} titre="Ventes indisponibles." onRetry={opp.reload} />}

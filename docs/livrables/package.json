@@ -1,0 +1,14 @@
+{
+  "name": "immoscope-livrables",
+  "private": true,
+  "description": "Captures d'écran, rapport PDF et vidéo de démonstration (Playwright).",
+  "type": "module",
+  "scripts": {
+    "captures": "node captures.mjs",
+    "pdf": "node pdf.mjs",
+    "video": "node video.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.57.0"
+  }
+}

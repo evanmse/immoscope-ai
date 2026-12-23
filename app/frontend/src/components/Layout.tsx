@@ -72,6 +72,9 @@ export function Layout() {
               <li>
                 <NavLink to="/methode">Méthode</NavLink>
               </li>
+              <li>
+                <NavLink to="/article">Article</NavLink>
+              </li>
             </ul>
           </nav>
           <div className="nav__droite">

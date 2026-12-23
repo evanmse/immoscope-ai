@@ -1427,3 +1427,123 @@
 .bloc-opp {
   margin-top: 20px;
 }
+
+/* ---------- Valeur verte (Méthode) ---------- */
+.vv {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 8px 32px;
+}
+.vv__groupe {
+  margin: 0;
+}
+.vv__ligne {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) 64px 84px;
+  align-items: center;
+  gap: 10px;
+  margin: 6px 0;
+  font-size: 13.5px;
+}
+.vv__etiquette {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 22px;
+  border-radius: 4px;
+  font-weight: 700;
+  color: #1a2130;
+}
+.vv__piste {
+  position: relative;
+  height: 14px;
+  border-radius: 4px;
+  background: var(--c-piste);
+}
+.vv__piste::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -3px;
+  bottom: -3px;
+  width: 1px;
+  background: var(--c-ligne-forte);
+}
+.vv__barre {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 3px;
+}
+.vv__barre--plus {
+  left: 50%;
+  background: var(--c-positif);
+}
+.vv__barre--moins {
+  right: 50%;
+  background: var(--c-negatif);
+}
+.vv__val {
+  text-align: right;
+  font-weight: 600;
+}
+.vv__n {
+  text-align: right;
+}
+
+/* ---------- Article ---------- */
+.article {
+  max-width: 72ch;
+  margin: 0 auto;
+}
+.article__chapo {
+  font-size: 1.15rem;
+  line-height: 1.6;
+  color: var(--c-encre-2);
+  margin: 0 0 28px;
+}
+.article__meta {
+  font-size: 13.5px;
+  color: var(--c-encre-3);
+  margin: 0 0 8px;
+}
+.article h2 {
+  margin: 40px 0 12px;
+  font-size: 1.35rem;
+}
+.article p,
+.article li {
+  line-height: 1.7;
+}
+.article ul {
+  padding-left: 1.2em;
+}
+.article__chiffres {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin: 24px 0;
+  padding: 0;
+  list-style: none;
+}
+.article__chiffres li {
+  padding: 14px 16px;
+  border: 1px solid var(--c-ligne);
+  border-radius: 10px;
+  background: var(--c-surface);
+}
+.article__chiffres strong {
+  display: block;
+  font-size: 1.4rem;
+  font-variant-numeric: tabular-nums;
+}
+.article__chiffres span {
+  font-size: 13px;
+  color: var(--c-encre-2);
+}
+.article blockquote {
+  margin: 20px 0;
+  padding: 4px 18px;
+  border-left: 3px solid var(--c-accent);
+  color: var(--c-encre-2);
+}

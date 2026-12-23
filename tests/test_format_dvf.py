@@ -22,7 +22,12 @@ def spark():
 
 
 def rows(spark, data):
-    return spark.createDataFrame(data, COLUMNS)
+    from pyspark.sql import functions as F
+
+    df = spark.createDataFrame(data, COLUMNS)
+    for col in ("adresse_numero", "adresse_suffixe", "adresse_nom_voie"):
+        df = df.withColumn(col, F.lit(None).cast("string"))
+    return df
 
 
 def test_price_per_m2_only_for_single_home_sales(spark):

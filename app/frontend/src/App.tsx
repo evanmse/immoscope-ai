@@ -10,6 +10,7 @@ import NonTrouve from './pages/NonTrouve';
 const Explorer = lazy(() => import('./pages/Explorer'));
 const Commune = lazy(() => import('./pages/Commune'));
 const Methode = lazy(() => import('./pages/Methode'));
+const Article = lazy(() => import('./pages/Article'));
 
 export default function App() {
   return (
@@ -22,6 +23,7 @@ export default function App() {
               <Route path="explorer" element={<Explorer />} />
               <Route path="commune/:code" element={<Commune />} />
               <Route path="methode" element={<Methode />} />
+              <Route path="article" element={<Article />} />
               <Route path="*" element={<NonTrouve />} />
             </Route>
           </Routes>

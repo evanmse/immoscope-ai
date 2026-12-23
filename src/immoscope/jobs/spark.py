@@ -17,6 +17,14 @@ from immoscope import datalake
 # conflit avec la version de Guava livrée avec Spark). S3/MinIO : résolu depuis Maven.
 GCS_CONNECTOR_JAR = os.environ.get("GCS_CONNECTOR_JAR", "/opt/spark-jars/gcs-connector-hadoop3-2.2.21.jar")
 S3_PACKAGE = "org.apache.hadoop:hadoop-aws:3.3.4"
+# Apache Iceberg : jar déposé dans l'image, sinon résolu depuis Maven (poste de développement).
+ICEBERG_JAR = os.environ.get("ICEBERG_JAR", "/opt/spark-jars/iceberg-spark-runtime-3.5_2.12-1.6.1.jar")
+ICEBERG_PACKAGE = "org.apache.iceberg:iceberg-spark-runtime-3.5_2.12:1.6.1"
+
+
+def iceberg_warehouse() -> str:
+    """Entrepôt Iceberg à côté de data/ (gs://…/iceberg ou file://…/iceberg)."""
+    return to_spark_uri(datalake.root() + "/iceberg")
 
 
 def to_spark_uri(uri: str) -> str:
@@ -24,7 +32,7 @@ def to_spark_uri(uri: str) -> str:
     return "s3a://" + uri[len("s3://"):] if uri.startswith("s3://") else uri
 
 
-def session(app_name: str) -> SparkSession:
+def session(app_name: str, iceberg: bool = False) -> SparkSession:
     builder = (
         SparkSession.builder.appName(app_name)
         .master(os.environ.get("SPARK_MASTER", "local[*]"))
@@ -41,10 +49,27 @@ def session(app_name: str) -> SparkSession:
         .config("spark.hadoop.fs.AbstractFileSystem.gs.impl", "com.google.cloud.hadoop.fs.gcs.GoogleHadoopFS")
     )
     root = datalake.root()
+    jars, packages = [], []
     if root.startswith("gs://"):
-        builder = builder.config("spark.jars", GCS_CONNECTOR_JAR)
+        jars.append(GCS_CONNECTOR_JAR)
     elif root.startswith("s3://"):
-        builder = builder.config("spark.jars.packages", S3_PACKAGE)
+        packages.append(S3_PACKAGE)
+    if iceberg:
+        if os.path.exists(ICEBERG_JAR):
+            jars.append(ICEBERG_JAR)
+        else:
+            packages.append(ICEBERG_PACKAGE)
+        builder = (
+            builder.config("spark.sql.extensions",
+                           "org.apache.iceberg.spark.extensions.IcebergSparkSessionExtensions")
+            .config("spark.sql.catalog.lake", "org.apache.iceberg.spark.SparkCatalog")
+            .config("spark.sql.catalog.lake.type", "hadoop")
+            .config("spark.sql.catalog.lake.warehouse", iceberg_warehouse())
+        )
+    if jars:
+        builder = builder.config("spark.jars", ",".join(jars))
+    if packages:
+        builder = builder.config("spark.jars.packages", ",".join(packages))
     endpoint = os.environ.get("S3_ENDPOINT_URL")
     if endpoint:
         builder = (

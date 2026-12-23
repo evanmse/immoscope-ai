@@ -12,3 +12,9 @@ metastore_db/
 derby.log
 .DS_Store
 node_modules/
+.public.env
+.secrets/
+.demo-password
+.jury-password
+.proxy-key
+.alert-url

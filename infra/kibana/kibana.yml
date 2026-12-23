@@ -1,0 +1,10 @@
+# Remplace le kibana.yml de l'image (les variables d'environnement du compose s'y ajoutent).
+server.host: "0.0.0.0"
+server.shutdownTimeout: "5s"
+monitoring.ui.container.elasticsearch.enabled: true
+
+# Firebase Hosting (URL publiques *.web.app) ne transmet à l'origine que le cookie « __session ».
+xpack.security.cookieName: "__session"
+# Sessions de 8 h, renouvelées à l'usage : assez pour une soutenance.
+xpack.security.session.idleTimeout: "8h"
+xpack.security.session.lifespan: "24h"

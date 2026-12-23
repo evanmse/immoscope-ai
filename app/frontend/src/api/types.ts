@@ -29,6 +29,8 @@ export interface Source {
   frequence: string;
   periode: string;
   volume: number | null;
+  archive_annees?: number[] | null;
+  archive_volume?: number | null;
 }
 
 export interface Importance {
@@ -67,12 +69,33 @@ export interface Hypotheses {
   [cle: string]: number | undefined;
 }
 
+export interface Appariement {
+  ventes_avec_adresse: number;
+  ventes_appariees: number;
+  taux_appariement_pct: number;
+  appariements_surs: number;
+  dpe_avant_vente: number;
+  archive_dpe?: string;
+  methode?: string;
+}
+
+export interface ValeurVerte {
+  type_local: TypeLocal;
+  etiquette_dpe: string;
+  nb_ventes: number;
+  ecart_prix_median_pct: number;
+  prix_m2_median: number;
+}
+
 export interface Meta {
   date_version: string;
   region: string;
   departements: string[];
   sources: Source[];
   modele: Modele;
+  appariement?: Appariement | null;
+  valeur_verte?: ValeurVerte[];
+  part_ventes_avec_dpe_pct?: { train: number; test: number } | null;
   ponderations: Ponderations;
   hypotheses: Hypotheses;
 }
@@ -84,6 +107,7 @@ export interface Stats {
   nb_ventes_12m: number | null;
   nb_dpe_12m: number | null;
   nb_communes: number | null;
+  nb_communes_notees?: number | null;
   dernier_dpe: string | null;
   derniere_vente: string | null;
   prix_m2_median_idf: Partial<Record<TypeLocal, number | null>>;

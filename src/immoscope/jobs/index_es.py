@@ -18,6 +18,7 @@ import pandas as pd
 
 from immoscope import datalake
 from immoscope.sources.common import read_manifest
+from immoscope.sources.dpe import archive_version
 
 log = logging.getLogger(__name__)
 KEEP_VERSIONS = 2
@@ -54,6 +55,12 @@ ENTITIES = {
         "mapping": {"date": DATE, "code_insee": KW, "nom_commune": NAME, "code_departement": KW,
                     "etiquette_dpe": KW, "type_batiment": KW, "nb_dpe": {"type": "integer"}, **GEO},
     },
+    "valeur-verte": {
+        "source": ("real_estate", "green_value"),
+        "id": lambda r: f"{r['code_departement']}-{r['type_local']}-{r['etiquette_dpe']}",
+        "mapping": {"code_departement": KW, "type_local": KW, "etiquette_dpe": KW, "perimetre": KW,
+                    "nb_ventes": {"type": "integer"}},
+    },
 }
 
 SOURCES = [
@@ -78,7 +85,10 @@ SOURCES = [
 def client():
     from elasticsearch import Elasticsearch
 
-    return Elasticsearch(os.environ.get("ELASTICSEARCH_URL", "http://elasticsearch:9200"), request_timeout=120)
+    from immoscope.es_auth import basic_auth
+
+    return Elasticsearch(os.environ.get("ELASTICSEARCH_URL", "http://elasticsearch:9200"), request_timeout=120,
+                         basic_auth=basic_auth())
 
 
 def _clean(value):
@@ -134,10 +144,16 @@ def publish(es, entity: str, dv: str, df: pd.DataFrame, mapping: dict, make_id) 
         raise RuntimeError(f"{index} : {count} documents indexés sur {len(df)}")
 
     current = list(es.indices.get_alias(name=alias).keys()) if es.indices.exists_alias(name=alias) else []
-    es.indices.update_aliases(actions=[
-        *({"remove": {"index": i, "alias": alias}} for i in current if i != index),
-        {"add": {"index": index, "alias": alias}},
-    ])
+    newer = [i for i in current if i[-10:] > dv]
+    if newer:
+        # Rattrapage d'une date passée : son index est réécrit, mais l'alias reste sur la version
+        # la plus récente (l'application ne doit pas revenir en arrière).
+        log.info("%s : rattrapage de %s, alias conservé sur %s", alias, dv, newer[0])
+    else:
+        es.indices.update_aliases(actions=[
+            *({"remove": {"index": i, "alias": alias}} for i in current if i != index),
+            {"add": {"index": index, "alias": alias}},
+        ])
     versions = sorted(es.indices.get(index=f"{alias}-*").keys())
     for old in versions[:-KEEP_VERSIONS]:
         if old != index:
@@ -168,6 +184,11 @@ def build_meta(dv: str, frames: dict[str, pd.DataFrame], model: dict) -> dict:
             w = man.get("window", {})
             entry.update(periode=f"{w.get('start')} → {w.get('end')}", volume=man.get("rows"),
                          mise_a_jour_source=man.get("dataset_updated_at"))
+            av = archive_version(dv)
+            if av:  # archive des années closes, téléchargée une fois et réutilisée
+                arch = read_manifest("energy", "dpe_archive", av)
+                entry.update(archive_annees=arch.get("years"), archive_volume=arch.get("rows"),
+                             archive_collecte=arch.get("retrieved_at"))
         elif sid == "loyers":
             entry.update(periode="millésime 2025 (annonces 2024)", volume=None)
         else:
@@ -178,6 +199,10 @@ def build_meta(dv: str, frames: dict[str, pd.DataFrame], model: dict) -> dict:
             entry.update(periode=f"collecte du {dv}", volume=rows)
         sources.append(entry)
 
+    green = frames["valeur-verte"]
+    summary_uri = datalake.path("usage", "real_estate", "green_value", dv, filename="_summary.json")
+    appariement = datalake.read_json(summary_uri) if datalake.exists(summary_uri) else None
+    idf = green[green["perimetre"] == "Île-de-France"].sort_values(["type_local", "etiquette_dpe"])
     communes = frames["communes"]
     dpe = frames["dpe-quotidien"]
     sales = frames["ventes"]
@@ -188,6 +213,11 @@ def build_meta(dv: str, frames: dict[str, pd.DataFrame], model: dict) -> dict:
         "departements": sorted(communes["code_departement"].dropna().unique().tolist()),
         "sources": sources,
         "modele": model,
+        # Rapprochement vente DVF x DPE du logement, et écart de prix par étiquette (« valeur verte »).
+        "appariement": appariement,
+        "valeur_verte": [{k: _clean(v) for k, v in r.items()} for r in idf[
+            ["type_local", "etiquette_dpe", "nb_ventes", "ecart_prix_median_pct", "prix_m2_median"]
+        ].to_dict("records")],
         "stats": {
             "nb_communes": int(communes["code_insee"].nunique()),
             "nb_communes_notees": int(scored["code_insee"].nunique()),
@@ -221,6 +251,13 @@ def run(date_version: str) -> dict:
     es.index(index="immoscope-modele", id=date_version, document={**metrics, "date": date_version},
              refresh=True)
     meta = build_meta(date_version, frames, metrics)
-    es.index(index="immoscope-meta", id="current", document=meta, refresh=True)
     es.index(index="immoscope-meta", id=date_version, document=meta, refresh=True)
+    try:
+        latest = es.get(index="immoscope-meta", id="current")["_source"]["date_version"]
+    except Exception:  # noqa: BLE001 - premier run : pas encore de version courante
+        latest = ""
+    if date_version >= latest:
+        es.index(index="immoscope-meta", id="current", document=meta, refresh=True)
+    else:
+        log.info("rattrapage de %s : la version courante reste %s", date_version, latest)
     return counts

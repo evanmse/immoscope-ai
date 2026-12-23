@@ -19,7 +19,11 @@ from fastapi.staticfiles import StaticFiles
 from finance import COMPONENTS, DEFAULT_WEIGHTS, HYPOTHESES, Profil, recommend
 from pydantic import BaseModel, Field
 
-ES = Elasticsearch(os.environ.get("ELASTICSEARCH_URL", "http://elasticsearch:9200"), request_timeout=30)
+# Compte en lecture seule sur immoscope-* (rôle immoscope_api) quand la sécurité X-Pack est active.
+_ES_AUTH = (os.environ.get("ES_USERNAME", "immoscope_app"), os.environ["ES_PASSWORD"]) \
+    if os.environ.get("ES_PASSWORD") else None
+ES = Elasticsearch(os.environ.get("ELASTICSEARCH_URL", "http://elasticsearch:9200"), request_timeout=30,
+                   basic_auth=_ES_AUTH)
 STATIC = Path(os.environ.get("FRONTEND_DIST", Path(__file__).parent / "static"))
 CACHE_TTL = 120
 
@@ -98,6 +102,9 @@ def meta():
             "couverture_intervalle_80": mod.get("couverture_intervalle_80"),
             "par_type": mod.get("par_type"), "importances": mod.get("importances", [])[:12],
         },
+        "appariement": m.get("appariement"),
+        "valeur_verte": m.get("valeur_verte", []),
+        "part_ventes_avec_dpe_pct": mod.get("part_ventes_avec_dpe_pct"),
         "ponderations": DEFAULT_WEIGHTS,
         "hypotheses": HYPOTHESES,
         "indexe_le": m.get("indexe_le"),
@@ -184,10 +191,15 @@ def recommandations(profil: ProfilIn):
     return recommend(communes(), Profil(**profil.model_dump()))
 
 
+ECART_MIN_PCT = -50
+
+
 @app.get("/api/opportunites")
 def opportunites(code_insee: str | None = None, type_local: Literal["Appartement", "Maison"] | None = None,
                  limit: int = Query(20, le=200)):
-    filters = [{"range": {"ecart_pct": {"lt": 0}}}]
+    # Au-delà de -50 % sous le prix prédit, il s'agit presque toujours d'une vente hors marché
+    # (viager, part indivise, vente entre proches, lot mal décrit) : écartée de la liste.
+    filters = [{"range": {"ecart_pct": {"lt": 0, "gte": ECART_MIN_PCT}}}]
     if code_insee:
         filters.append({"term": {"code_insee": code_insee}})
     if type_local:

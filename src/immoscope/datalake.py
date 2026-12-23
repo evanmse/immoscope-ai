@@ -90,6 +90,20 @@ def delete_prefix(uri: str) -> None:
         fs.rm(p, recursive=True)
 
 
+def list_versions(layer: str, group: str, entity: str) -> list[str]:
+    """Dossiers de version (AAAA-MM-JJ) présents pour une entité, du plus ancien au plus récent."""
+    fs, p = filesystem(path(layer, group, entity))
+    if not fs.exists(p):
+        return []
+    names = [e.rstrip("/").rsplit("/", 1)[-1] for e in fs.ls(p, detail=False)]
+    return sorted(n for n in names if re.match(r"^\d{4}-\d{2}-\d{2}$", n))
+
+
+def exists(uri: str) -> bool:
+    fs, p = filesystem(uri)
+    return fs.exists(p)
+
+
 def read_parquet(uri: str, **kwargs):
     """Lecture pandas d'un dossier Parquet (partitions Hive comprises)."""
     import pandas as pd

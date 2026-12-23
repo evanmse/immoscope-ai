@@ -28,6 +28,10 @@ def transform(df: DataFrame) -> DataFrame:
         F.col("nom_commune").cast("string"),
         F.col("code_departement").cast("string"),
         F.col("id_parcelle").cast("string"),
+        # Adresse (voies FANTOIR abrégées : « AV », « BD »…) pour le rapprochement avec les DPE.
+        F.col("adresse_numero").cast("int").alias("adresse_numero"),
+        F.trim(F.col("adresse_suffixe").cast("string")).alias("adresse_suffixe"),
+        F.trim(F.col("adresse_nom_voie").cast("string")).alias("adresse_nom_voie"),
         F.col("type_local").cast("string"),
         F.col("surface_reelle_bati").cast("double"),
         F.col("nombre_pieces_principales").cast("int"),

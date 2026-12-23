@@ -1,9 +1,9 @@
 # ImmoScope AI : toute la stack démarre avec `docker compose up -d`.
 # Data lake local par défaut (./datalake) ; pour GCS, ajouter docker-compose.gcp.yml.
 #
-#   Airflow     http://localhost:8088   (identifiants : AIRFLOW_ADMIN_USER / AIRFLOW_ADMIN_PASSWORD du .env)
+#   Airflow     http://localhost:8088   (AIRFLOW_ADMIN_USER / AIRFLOW_ADMIN_PASSWORD, ou jury / JURY_PASSWORD)
 #   Application http://localhost:8000
-#   Kibana      http://localhost:5601
+#   Kibana      http://localhost:5601   (immoscope / DEMO_PASSWORD, ou jury / JURY_PASSWORD en lecture seule)
 
 x-airflow-common: &airflow-common
   build: ./airflow
@@ -21,9 +21,13 @@ x-airflow-common: &airflow-common
     PYTHONPATH: /opt/airflow/src
     ELASTICSEARCH_URL: http://elasticsearch:9200
     KIBANA_URL: http://kibana:5601
+    ES_USERNAME: elastic
+    ES_PASSWORD: ${ELASTIC_PASSWORD}
   volumes:
     - ./dags:/opt/airflow/dags
     - ./src:/opt/airflow/src
+    - ./scripts:/opt/airflow/scripts
+    - ./airflow/webserver_config.py:/opt/airflow/webserver_config.py:ro
     - ./datalake:/opt/airflow/datalake
     - airflow-logs:/opt/airflow/logs
     - ivy-cache:/home/airflow/.ivy2
@@ -59,6 +63,10 @@ services:
         airflow users create --role Admin --username "$${AIRFLOW_ADMIN_USER}" \
           --password "$${AIRFLOW_ADMIN_PASSWORD}" --firstname Immo --lastname Scope \
           --email admin@example.org || true
+        # Compte de démonstration en lecture seule (rôle Viewer), recréé pour suivre JURY_PASSWORD.
+        airflow users delete --username jury >/dev/null 2>&1 || true
+        airflow users create --role Viewer --username jury --password "$${JURY_PASSWORD}" \
+          --firstname Jury --lastname Démo --email jury@example.org
         airflow pools set spark 2 "Jobs Spark : deux à la fois pour la mémoire"
     user: "0:0"
     restart: "no"
@@ -89,34 +97,56 @@ services:
     image: docker.elastic.co/elasticsearch/elasticsearch:8.15.3
     environment:
       discovery.type: single-node
-      xpack.security.enabled: "false"
+      # Sécurité X-Pack : comptes et rôles créés par es-setup. Nœud unique : pas de TLS de transport.
+      xpack.security.enabled: "true"
+      xpack.security.http.ssl.enabled: "false"
+      xpack.security.transport.ssl.enabled: "false"
+      ELASTIC_PASSWORD: ${ELASTIC_PASSWORD:?ELASTIC_PASSWORD manquant dans .env}
       ES_JAVA_OPTS: -Xms${ES_HEAP:-1g} -Xmx${ES_HEAP:-1g}
     volumes:
       - es-data:/usr/share/elasticsearch/data
     ports:
       - "127.0.0.1:9200:9200"
     healthcheck:
-      test: ["CMD-SHELL", "curl -fs http://localhost:9200/_cluster/health || exit 1"]
+      test: ["CMD-SHELL", "curl -fs -u \"elastic:$${ELASTIC_PASSWORD}\" http://localhost:9200/_cluster/health || exit 1"]
       interval: 20s
       retries: 10
     restart: unless-stopped
+
+  es-setup:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.15.3
+    entrypoint: /bin/bash
+    command: /setup.sh
+    env_file: .env
+    volumes:
+      - ./infra/elastic/setup.sh:/setup.sh:ro
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    restart: "no"
 
   kibana:
     image: docker.elastic.co/kibana/kibana:8.15.3
     environment:
       ELASTICSEARCH_HOSTS: '["http://elasticsearch:9200"]'
+      ELASTICSEARCH_USERNAME: kibana_system
+      ELASTICSEARCH_PASSWORD: ${KIBANA_SYSTEM_PASSWORD}
+      XPACK_SECURITY_ENCRYPTIONKEY: ${KIBANA_ENCRYPTION_KEY}
+      XPACK_ENCRYPTEDSAVEDOBJECTS_ENCRYPTIONKEY: ${KIBANA_ENCRYPTION_KEY}
+      XPACK_REPORTING_ENCRYPTIONKEY: ${KIBANA_ENCRYPTION_KEY}
       I18N_LOCALE: fr-FR
       SERVER_PUBLICBASEURL: ${KIBANA_PUBLIC_URL:-http://localhost:5601}
       TELEMETRY_OPTIN: "false"
-      # Pas de bandeaux (télémétrie, « données non sécurisées ») pendant la démo : Elasticsearch
-      # n'est joignable que depuis le réseau Docker, Kibana est protégé par Caddy sur la VM.
+      # Pas de bandeau de télémétrie pendant la démo.
       TELEMETRY_ALLOWCHANGINGOPTINSTATUS: "false"
-      SECURITY_SHOWINSECURECLUSTERWARNING: "false"
+    volumes:
+      # Réglages de session (nom du cookie pour Firebase Hosting) : voir infra/kibana/kibana.yml.
+      - ./infra/kibana/kibana.yml:/usr/share/kibana/config/kibana.yml:ro
     ports:
       - "${KIBANA_PORT:-5601}:5601"
     depends_on:
-      elasticsearch:
-        condition: service_healthy
+      es-setup:
+        condition: service_completed_successfully
     restart: unless-stopped
 
   app:
@@ -124,11 +154,13 @@ services:
     image: immoscope-app:local
     environment:
       ELASTICSEARCH_URL: http://elasticsearch:9200
+      ES_USERNAME: immoscope_app
+      ES_PASSWORD: ${ES_APP_PASSWORD}
     ports:
       - "${APP_PORT:-8000}:8000"
     depends_on:
-      elasticsearch:
-        condition: service_healthy
+      es-setup:
+        condition: service_completed_successfully
     restart: unless-stopped
 
 volumes:

@@ -10,6 +10,7 @@ import { date, decimal1, decimal2, eur, isNum, nombre, pct, pctFromRatio, period
 const SOMMAIRE = [
   { id: 'sources', titre: 'Sources de données' },
   { id: 'pipeline', titre: 'Chaîne de traitement' },
+  { id: 'dpe-dvf', titre: 'Ventes × DPE' },
   { id: 'immoscore', titre: 'ImmoScore' },
   { id: 'modele', titre: 'Modèle de prix' },
   { id: 'hypotheses', titre: 'Hypothèses financières' },
@@ -64,7 +65,7 @@ function TableSources({ meta }: { meta: Meta }) {
 /* ---------- Chaîne de traitement ---------- */
 
 const ETAPES = [
-  { titre: 'Sources', texte: '6 API et fichiers open data, collectés en Python' },
+  { titre: 'Sources', texte: '7 API et fichiers open data, collectés en Python' },
   { titre: 'raw', texte: 'fichiers bruts, datés, jamais modifiés' },
   { titre: 'formatted', texte: 'Parquet typé, dates UTC, contrôles qualité' },
   { titre: 'usage', texte: 'indicateurs par commune, prédictions, ImmoScore' },
@@ -91,13 +92,91 @@ function Pipeline() {
           <strong>Data lake</strong> sur Google Cloud Storage : <code>raw → formatted → usage</code>, un dossier par date de version
         </div>
         <div className="bande bande--spark">
-          <strong>Spark</strong> : formatage, jointures commune et parcelle, agrégats
+          <strong>Spark</strong> : formatage, rapprochement vente × DPE à l’adresse, agrégats ; tables clés publiées en <strong>Apache Iceberg</strong> (historique et retour dans le temps)
         </div>
         <div className="bande bande--airflow">
           <strong>Airflow</strong> orchestre l’ensemble : un DAG quotidien, idempotent, qui échoue si un contrôle qualité ne passe pas
         </div>
       </div>
     </div>
+  );
+}
+
+/* ---------- Ventes × DPE ---------- */
+
+const ETIQUETTE_COULEUR: Record<string, string> = {
+  A: '#1a9850', B: '#66bd63', C: '#a6d96a', D: '#fee08b', E: '#fdae61', F: '#f46d43', G: '#d73027',
+};
+
+function ValeurVerte({ meta }: { meta: Meta }) {
+  const a = meta.appariement;
+  const lignes = meta.valeur_verte ?? [];
+  if (!a) return <p className="prose texte-doux">Le rapprochement n’a pas encore tourné pour cette version des données.</p>;
+  const max = Math.max(5, ...lignes.map((l) => Math.abs(l.ecart_prix_median_pct)));
+  return (
+    <>
+      <p className="prose">
+        DVF donne le prix d’une vente, le DPE l’étiquette énergétique d’un logement, mais aucun identifiant commun ne les relie. Le pipeline
+        normalise les adresses des deux côtés (numéro, voie sans accents ni abréviations, commune) puis garde, pour chaque vente, le DPE du même
+        type de logement dont la surface diffère de moins de 7 %, établi entre quatre ans avant et un an après la vente.
+      </p>
+      <dl className="chiffres-modele">
+        <div>
+          <dt>Ventes rapprochées</dt>
+          <dd className="num">{nombre(a.ventes_appariees)}</dd>
+          <dd className="chiffres-modele__aide">sur {nombre(a.ventes_avec_adresse)} ventes de logement avec adresse ({decimal1(a.taux_appariement_pct)} %)</dd>
+        </div>
+        <div>
+          <dt>Rapprochements sûrs</dt>
+          <dd className="num">{nombre(a.appariements_surs)}</dd>
+          <dd className="chiffres-modele__aide">un seul DPE possible, ou des candidats qui ont tous la même étiquette</dd>
+        </div>
+        <div>
+          <dt>DPE établi avant la vente</dt>
+          <dd className="num">{nombre(a.dpe_avant_vente)}</dd>
+          <dd className="chiffres-modele__aide">l’étiquette était connue de l’acheteur</dd>
+        </div>
+      </dl>
+      {lignes.length > 0 && (
+        <>
+          <h3 className="sous-section">Valeur verte en {meta.region}</h3>
+          <p className="bloc-sous">
+            Écart médian entre le prix au m² d’une vente et la médiane des ventes de la même commune, du même type et de la même année,
+            selon l’étiquette du logement vendu (rapprochements sûrs, 30 ventes au moins).
+          </p>
+          <div className="panneau-blanc vv">
+            {(['Appartement', 'Maison'] as const).map((t) => {
+              const ls = lignes.filter((l) => l.type_local === t);
+              if (!ls.length) return null;
+              return (
+                <figure key={t} className="vv__groupe">
+                  <figcaption className="comp__titre">{t === 'Appartement' ? 'Appartements' : 'Maisons'}</figcaption>
+                  {ls.map((l) => (
+                    <div key={l.etiquette_dpe} className="vv__ligne">
+                      <span className="vv__etiquette" style={{ background: ETIQUETTE_COULEUR[l.etiquette_dpe] ?? '#999' }}>
+                        {l.etiquette_dpe}
+                      </span>
+                      <span className="vv__piste">
+                        <span
+                          className={l.ecart_prix_median_pct >= 0 ? 'vv__barre vv__barre--plus' : 'vv__barre vv__barre--moins'}
+                          style={{ width: `${(Math.abs(l.ecart_prix_median_pct) / max) * 50}%` }}
+                        />
+                      </span>
+                      <span className="vv__val num">{l.ecart_prix_median_pct > 0 ? '+' : ''}{decimal1(l.ecart_prix_median_pct)} %</span>
+                      <span className="vv__n texte-doux num">{nombre(l.nb_ventes)} ventes</span>
+                    </div>
+                  ))}
+                </figure>
+              );
+            })}
+          </div>
+          <p className="texte-doux">
+            Lecture : un écart de −5 % signifie que ces logements se sont vendus 5 % moins cher que les ventes comparables. L’écart mêle l’effet
+            de l’étiquette et celui de ce qui l’accompagne (âge, état, étage) : c’est une corrélation, pas un effet causal.
+          </p>
+        </>
+      )}
+    </>
   );
 }
 
@@ -284,6 +363,11 @@ export default function Methode() {
                   datée : une donnée ancienne n’est jamais présentée comme actuelle, et une exécution peut être rejouée sans doublon.
                 </p>
                 <Pipeline />
+              </section>
+
+              <section id="dpe-dvf" className="methode__section">
+                <h2 className="section-titre">Ventes × DPE : l’étiquette énergétique a-t-elle un prix ?</h2>
+                <ValeurVerte meta={m} />
               </section>
 
               <section id="immoscore" className="methode__section">

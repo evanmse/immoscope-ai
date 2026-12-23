@@ -36,3 +36,17 @@ def test_rewrite_is_idempotent(local_lake):
         datalake.write_bytes(target, b"x")
     files = list((local_lake / "data/raw/real_estate/dvf/2026-12-09").iterdir())
     assert [f.name for f in files] == ["a.csv"]
+
+
+def test_archive_version_reused_by_backfill(tmp_path, monkeypatch):
+    from immoscope.sources import common, dpe
+
+    monkeypatch.setenv("DATALAKE_URI", f"file://{tmp_path}")
+    years = dpe.archive_years("2026-12-22")
+    assert years == [2021, 2022, 2023, 2024, 2025]
+    assert dpe.archive_version("2026-12-22") is None
+    common.write_manifest("energy", "dpe_archive", "2026-12-22", source="test", licence="lov2", files=[],
+                          years=years)
+    assert dpe.archive_version("2026-12-23") == "2026-12-22"   # run suivant : réutilisée
+    assert dpe.archive_version("2026-12-20") == "2026-12-22"   # rattrapage : réutilisée aussi
+    assert dpe.archive_version("2027-01-02") is None           # nouvelle année close : à refaire

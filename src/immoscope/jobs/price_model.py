@@ -14,6 +14,10 @@ ses caractéristiques (type, surface, pièces, position) et de son environnement
 Les variables de marché (prix médians, évolutions) ne sont PAS utilisées comme
 entrées : elles contiendraient les prix de la période de test (fuite de données).
 
+Quand la vente a été rapprochée de son DPE (job match_dvf_dpe), l'étiquette énergie et
+l'année de construction du logement deviennent des variables ; sinon elles restent vides
+(le gradient boosting gère les valeurs manquantes).
+
 Sorties (usage/real_estate) : price_model (métriques + modèle), price_predictions
 (ventes de test avec prix prédit et écart), price_model_communes (décote médiane).
 """
@@ -40,7 +44,7 @@ COMMUNE_FEATURES = [
 ]
 SALE_FEATURES = [
     "maison", "surface_reelle_bati", "nombre_pieces_principales", "latitude", "longitude",
-    "departement", "anciennete_annees", "distance_gare_km",
+    "departement", "anciennete_annees", "distance_gare_km", "dpe_classe", "annee_construction_logement",
 ]
 FEATURES = SALE_FEATURES + COMMUNE_FEATURES
 SEED = 42
@@ -58,6 +62,19 @@ def load_sales(dv: str) -> pd.DataFrame:
     df["code_departement"] = df["code_departement"].astype(str)
     df["date_mutation_utc"] = pd.to_datetime(df["date_mutation_utc"], utc=True)
     return df.reset_index(drop=True)
+
+
+def load_dpe_matches(dv: str) -> pd.DataFrame:
+    """Étiquette (A=1 ... G=7) et année de construction du DPE apparié à chaque vente."""
+    uri = datalake.path("usage", "real_estate", "sales_dpe", dv)
+    if not datalake.exists(uri):
+        log.warning("pas d'appariement DVF x DPE pour %s : variables DPE vides", dv)
+        return pd.DataFrame({"id_mutation": pd.Series(dtype=str), "dpe_classe": pd.Series(dtype=float),
+                             "annee_construction_logement": pd.Series(dtype=float)})
+    m = datalake.read_parquet(uri, columns=["id_mutation", "etiquette_dpe", "annee_construction"])
+    m["dpe_classe"] = m["etiquette_dpe"].map({lab: i + 1 for i, lab in enumerate("ABCDEFG")}).astype(float)
+    m["annee_construction_logement"] = m["annee_construction"].astype(float)
+    return m[["id_mutation", "dpe_classe", "annee_construction_logement"]]
 
 
 def nearest_station_km(lat: np.ndarray, lon: np.ndarray, stations: pd.DataFrame) -> np.ndarray:
@@ -143,7 +160,8 @@ def run(date_version: str) -> dict:
     ).rename(columns={"latitude": "latitude_commune", "longitude": "longitude_commune"})
     stations = datalake.read_parquet(datalake.path("formatted", "mobility", "stations", date_version),
                                      columns=["latitude", "longitude"])
-    df = build_features(load_sales(date_version), communes, stations)
+    sales = load_sales(date_version).merge(load_dpe_matches(date_version), on="id_mutation", how="left")
+    df = build_features(sales, communes, stations)
     train, test, cutoff = temporal_split(df)
     if len(train) < 10_000 or len(test) < 1_000:
         raise quality.DataQualityError(f"modèle : trop peu de ventes (train {len(train)}, test {len(test)})")
@@ -185,6 +203,10 @@ def run(date_version: str) -> dict:
         "variables": FEATURES,
         "importances": importances(model, X_test.reset_index(drop=True), y_test),
         "iterations": int(model.n_iter_),
+        "part_ventes_avec_dpe_pct": {
+            "train": round(float(train["dpe_classe"].notna().mean()) * 100, 1),
+            "test": round(float(test["dpe_classe"].notna().mean()) * 100, 1),
+        },
     }
     out_dir = datalake.path("usage", "real_estate", "price_model", date_version)
     datalake.delete_prefix(out_dir)

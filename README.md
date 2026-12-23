@@ -14,16 +14,23 @@ application web FastAPI + React, le tout orchestré par un DAG Airflow.
 
 | Service | URL | Accès |
 |---|---|---|
-| Application | https://immoscope.34-156-207-17.sslip.io | public (lecture seule) |
-| Airflow | https://airflow.34-156-207-17.sslip.io | compte `immoscope` |
-| Kibana | https://kibana.34-156-207-17.sslip.io | compte `immoscope` |
-| API (OpenAPI) | https://immoscope.34-156-207-17.sslip.io/api/docs | public |
+| Application | https://immoscope-ai.web.app | public (lecture seule) |
+| Article de blog | https://immoscope-ai.web.app/article | public |
+| API (OpenAPI) | https://immoscope-ai.web.app/api/docs | public |
+| Airflow | https://immoscope-airflow.web.app | compte `jury` (lecture seule) ou `immoscope` (admin) |
+| Kibana | https://immoscope-kibana.web.app | compte `jury` (lecture seule) ou `immoscope` (admin) |
 
-Le mot de passe du compte `immoscope` est dans Secret Manager :
+Les mots de passe sont dans Secret Manager :
 
 ```bash
-gcloud secrets versions access latest --secret=immoscope-demo-password --project=immoscope-ai
+gcloud secrets versions access latest --secret=immoscope-jury-password --project=immoscope-ai   # compte jury
+gcloud secrets versions access latest --secret=immoscope-demo-password --project=immoscope-ai   # compte immoscope
 ```
+
+Les URL `*.web.app` (Firebase Hosting, gratuit) passent par un relais Cloud Run jusqu'à la
+VM ; les adresses directes `https://<service>.34-156-207-17.sslip.io` restent valables.
+Livrables : [rapport PDF](docs/livrables/ImmoScope_AI_rapport.pdf), vidéo de démonstration
+(`docs/livrables/video/`, hors Git) et [article](https://immoscope-ai.web.app/article).
 
 ## Démarrage en une commande
 
@@ -31,16 +38,20 @@ Prérequis : Docker et Docker Compose v2.24+, 10 Go de RAM libres. Aucune clé d
 toutes les sources sont ouvertes.
 
 ```bash
-cp .env.example .env      # puis changer AIRFLOW_ADMIN_PASSWORD
+cp .env.example .env      # puis changer les mots de passe (Airflow, Elasticsearch, comptes de démo)
 docker compose up -d      # premier lancement : construction des images (~8 min)
 ```
 
 | Service | URL locale |
 |---|---|
 | Application | http://localhost:8000 |
-| Airflow | http://localhost:8088 (identifiants du `.env`) |
-| Kibana | http://localhost:5601 (tableau de bord « ImmoScope AI ») |
-| Elasticsearch | http://localhost:9200 (local uniquement) |
+| Airflow | http://localhost:8088 (`AIRFLOW_ADMIN_USER`, ou `jury` / `JURY_PASSWORD` en lecture seule) |
+| Kibana | http://localhost:5601 (`immoscope` / `DEMO_PASSWORD`, ou `jury` / `JURY_PASSWORD`) |
+| Elasticsearch | http://localhost:9200 (local uniquement, `elastic` / `ELASTIC_PASSWORD`) |
+
+Elasticsearch tourne avec la sécurité X-Pack : le service `es-setup` crée à chaque démarrage
+les rôles et les comptes (`immoscope_app` en lecture seule pour l'API, `jury` en lecture
+seule pour Kibana, `immoscope` administrateur).
 
 Le DAG `immoscope_pipeline` est actif dès le démarrage et tourne chaque jour : son
 premier run part tout seul. Il ingère, formate, combine, entraîne le modèle, calcule
@@ -63,17 +74,43 @@ Pour une démo plus rapide en local, réduire le périmètre dans `.env` :
 ## Le DAG
 
 ```
-ingestion (7 API) ──► formatting (7 jobs Spark) ──► usage ──────────────────────► exposition
- dvf, dpe, loyers,      Parquet, dates UTC,          combine (Spark)               index_elasticsearch
- insee, communes,       dédoublonnage,               train_price_model (ML)        publish_kibana_dashboard
- gares, risques         contrôles qualité            score_opportunities
+ingestion (7 API + archive DPE) ──► formatting (Spark) ──► usage ─────────────────────► exposition
+ dvf, dpe, loyers, insee,           Parquet, dates UTC,     combine (Spark)               index_elasticsearch
+ communes, gares, risques,          dédoublonnage,          match_dvf_dpe (Spark)         publish_kibana_dashboard
+ dpe_archive (années closes)        contrôles qualité       train_price_model (ML)
+                                                            score_opportunities ──► lakehouse : publish_iceberg
 ```
 
 - **Idempotence** : chaque tâche supprime puis réécrit le dossier `<dateVersion>` qu'elle
-  produit ; les index Elasticsearch sont versionnés par date derrière un alias.
+  produit ; les index Elasticsearch sont versionnés par date derrière un alias ; les tables
+  Iceberg remplacent leur partition `date_version`.
 - **Qualité** : contrôles entre couches (volumes, unicité, valeurs vides, plages
   plausibles) dans `src/immoscope/quality.py` ; la tâche échoue au lieu de propager.
-- **Supervision** : 2 reprises par tâche, SLA de 3 h, alerte webhook (`ALERT_WEBHOOK_URL`).
+- **Supervision** : 2 reprises par tâche, SLA de 3 h ; échec ou SLA dépassé envoient une
+  notification à `ALERT_WEBHOOK_URL` (`https://ntfy.sh/<sujet>` pour une notification push
+  sur téléphone, ou tout webhook Slack / Discord / Google Chat). Test de bout en bout :
+  `airflow dags trigger immoscope_test_alerte` (une tâche qui échoue exprès).
+
+### Ventes × DPE et valeur verte
+
+`match_dvf_dpe` relie chaque vente DVF au DPE de son logement : adresses normalisées des deux
+côtés (numéro, voie sans accents ni abréviations, commune), même type de logement, surface à
+7 % près, DPE établi entre 4 ans avant et 1 an après la vente. L'archive des DPE des années
+closes (depuis juillet 2021) est téléchargée une fois par an (`ingest_dpe_archive`) puis
+réutilisée. Sorties : `usage/real_estate/sales_dpe` (une ligne par vente rapprochée) et
+`usage/real_estate/green_value` (écart de prix médian par étiquette, région et département).
+L'étiquette rapprochée sert aussi de variable au modèle de prix.
+
+### Apache Iceberg
+
+`publish_iceberg` publie `formatted.transactions`, `formatted.dpe`, `usage.market_indicators`,
+`usage.opportunity_scores` et `usage.sales_dpe` dans un catalogue Iceberg (type Hadoop,
+entrepôt `<racine du lac>/iceberg`), partitionnés par `date_version`, rétention 30 jours.
+Démonstration des snapshots et du « time travel » :
+
+```bash
+docker compose exec airflow-scheduler python /opt/airflow/scripts/iceberg_demo.py 93008
+```
 
 ## Data lake
 
@@ -85,16 +122,21 @@ data/
 │   ├── real_estate/dvf/2026-12-09/code_departement=75/dvf_75_2024.csv.gz
 │   ├── real_estate/rents/2026-12-09/type_bien=appartement/pred-app-mef-dhup.csv
 │   ├── energy/dpe/2026-12-09/code_departement=93/dpe_93_0001.json.gz
+│   ├── energy/dpe_archive/2026-12-23/code_departement=93/dpe_archive_93_2023_0001.json.gz
 │   ├── territory/{insee,communes,risks}/2026-12-09/…
 │   └── mobility/stations/2026-12-09/gares_idf.json          (+ _manifest.json par source)
-├── formatted/   (Parquet : transactions, dpe, rents, insee_indicators, communes, stations, risks)
+├── formatted/   (Parquet : transactions, dpe, dpe_archive, rents, insee_indicators, communes, stations, risks)
 └── usage/
     ├── real_estate/market_indicators/2026-12-09/    indicateurs commune × type de bien
     ├── real_estate/price_model/2026-12-09/          metrics.json + model.joblib
     ├── real_estate/price_predictions/2026-12-09/    ventes de test, prix prédit, écart
     ├── real_estate/opportunity_scores/2026-12-09/   ImmoScore /100
+    ├── real_estate/sales_dpe/2026-12-23/            vente DVF × DPE de son logement
+    ├── real_estate/green_value/2026-12-23/          écart de prix par étiquette (+ _summary.json)
     └── energy/dpe_daily/2026-12-09/                 DPE par jour × commune × étiquette
 ```
+
+iceberg/       tables Apache Iceberg (métadonnées, snapshots), à côté de data/
 
 - En local, le data lake est le dossier `./datalake` (autorisé par le sujet).
 - Sur GCP, c'est le bucket `gs://immoscope-ai-datalake` (stockage distribué) :
@@ -114,8 +156,9 @@ data/
 
 Chaque observation garde sa date réelle : une donnée ancienne n'est jamais présentée
 comme actuelle (DVF est publié avec plusieurs mois de décalage). RGPD : uniquement des
-données ouvertes et agrégées ; le profil investisseur saisi dans l'application n'est
-jamais enregistré.
+données ouvertes, sans nom ni identité ; l'application n'affiche aucune adresse, demande aux
+moteurs de recherche de ne pas indexer ses pages (conditions de réutilisation de DVF) et
+n'enregistre jamais le profil investisseur saisi.
 
 ## Résultat : ImmoScore et recommandation
 
@@ -131,6 +174,28 @@ jamais enregistré.
   l'API simule achat, frais, travaux, crédit, loyer, rendements brut/net et cash-flow
   dans chaque commune, puis classe les communes avec des poids adaptés au profil,
   avec raisons, alertes et sources chiffrées.
+
+## Livrables
+
+`docs/livrables/` produit le rapport, les captures et la vidéo à partir de l'application en ligne :
+
+```bash
+cd docs/livrables && npm install       # playwright-core (utilise le Chromium du cache Playwright)
+node login.mjs                         # facultatif : vous vous connectez à Airflow et Kibana
+node captures.mjs                      # captures/*.png
+python3 rapport.py && node pdf.mjs     # ImmoScope_AI_rapport.pdf (10 pages au plus)
+node video.mjs                         # video/ImmoScope_AI_demo.mp4 (voix off macOS `say`, ffmpeg)
+```
+
+## Usage de l'IA générative
+
+Le projet a été développé avec **Claude Code** (Anthropic) comme assistant : écriture et
+refactorisation des jobs Spark, des tests et de l'infrastructure, débogage (dépendances du
+connecteur GCS, objets Kibana, schémas Parquet), rédaction de la documentation, du rapport et
+de l'article. Chaque proposition a été relue, exécutée et vérifiée sur les données réelles
+(tests, contrôles qualité, comparaison avec les sources) ; les choix de méthode (ImmoScore,
+règles de rapprochement, validation du modèle) ont été discutés et validés par l'équipe.
+Aucune donnée personnelle ni secret n'a été transmis à l'assistant.
 
 ## Développement
 

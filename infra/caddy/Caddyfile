@@ -1,31 +1,46 @@
 # HTTPS automatique (Let's Encrypt) sur des noms sslip.io pointant vers l'IP de la VM.
+# Les URL publiques (*.web.app, Firebase Hosting) arrivent par un relais Cloud Run
+# (infra/gcp/firebase) qui ajoute X-Proxy-Key et X-Public-Host : seules ces requêtes
+# peuvent imposer l'hôte public vu par Airflow (liens et redirections corrects).
 (securite) {
 	encode zstd gzip
 	header {
 		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options nosniff
 		Referrer-Policy strict-origin-when-cross-origin
+		# Conditions de réutilisation de DVF : pas d'indexation par les moteurs de recherche.
+		X-Robots-Tag "noindex, nofollow"
 		-Server
+	}
+}
+
+(relais) {
+	@relais header X-Proxy-Key {$PROXY_KEY}
+	handle @relais {
+		reverse_proxy {args[0]} {
+			header_up X-Forwarded-Host {http.request.header.X-Public-Host}
+			header_up -X-Proxy-Key
+		}
+	}
+	handle {
+		reverse_proxy {args[0]}
 	}
 }
 
 # Application : publique, lecture seule, données ouvertes uniquement.
 immoscope.{$DOMAIN} {
 	import securite
-	reverse_proxy app:8000
+	import relais app:8000
 }
 
-# Airflow : authentification Airflow (compte créé par airflow-init).
+# Airflow : comptes Airflow (administrateur, jury en lecture seule).
 airflow.{$DOMAIN} {
 	import securite
-	reverse_proxy airflow-webserver:8080
+	import relais airflow-webserver:8080
 }
 
-# Kibana : pas de sécurité X-Pack en single-node, donc mot de passe devant.
+# Kibana : comptes Elasticsearch (sécurité X-Pack, jury en lecture seule).
 kibana.{$DOMAIN} {
 	import securite
-	basic_auth {
-		{$DEMO_USER} {$KIBANA_AUTH_HASH}
-	}
-	reverse_proxy kibana:5601
+	import relais kibana:5601
 }

@@ -7,33 +7,25 @@ Sources (API REST / fichiers ouverts, sans clé) :
   DVF géolocalisées, DPE ADEME (quotidien), Carte des loyers, INSEE (Melodi),
   geo.api.gouv.fr, IDF Mobilités, Géorisques.
 Les jobs Spark partagent le pool `spark` (2 places) pour ne pas saturer la mémoire.
+
+Rapprochement DVF x DPE : l'archive des DPE des années closes est téléchargée une fois
+(ingest_dpe_archive), puis chaque vente est reliée au DPE de son logement (match_dvf_dpe).
+Les tables clés sont aussi publiées en Apache Iceberg (snapshots, time travel).
+Alertes : échec d'une tâche (après ses reprises) ou SLA dépassé -> ALERT_WEBHOOK_URL (ntfy…).
 """
 
 from __future__ import annotations
 
-import json
-import logging
-import os
-import urllib.request
+import sys
 from datetime import datetime, timedelta
 
 from airflow.decorators import dag, task
 from airflow.utils.task_group import TaskGroup
 
-log = logging.getLogger(__name__)
+sys.path.insert(0, "/opt/airflow/src")  # le scheduler parse le DAG avant d'avoir PYTHONPATH partout
+from immoscope.alerts import on_sla_miss, on_task_failure  # noqa: E402
+
 SPARK = {"pool": "spark", "execution_timeout": timedelta(hours=1)}
-
-
-def alert_on_failure(context) -> None:
-    """Alerte d'échec : journal Airflow + webhook optionnel (ALERT_WEBHOOK_URL)."""
-    ti = context["task_instance"]
-    message = f"ImmoScope : échec de {ti.dag_id}.{ti.task_id} pour {context['ds']} ({ti.log_url})"
-    log.error(message)
-    url = os.environ.get("ALERT_WEBHOOK_URL")
-    if url:
-        body = json.dumps({"text": message, "content": message}).encode()
-        req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"})
-        urllib.request.urlopen(req, timeout=10)
 
 
 @dag(
@@ -46,9 +38,10 @@ def alert_on_failure(context) -> None:
     default_args={
         "retries": 2,
         "retry_delay": timedelta(minutes=5),
-        "on_failure_callback": alert_on_failure,
+        "on_failure_callback": on_task_failure,
         "sla": timedelta(hours=3),
     },
+    sla_miss_callback=on_sla_miss,
     tags=["immoscope"],
     doc_md=__doc__,
 )
@@ -97,7 +90,15 @@ def immoscope_pipeline():
 
             return len(reference.ingest_risks(ds))
 
+        @task(execution_timeout=timedelta(hours=4), sla=None)
+        def ingest_dpe_archive(ds=None):
+            """DPE des années closes : une fois par an, réutilisé ensuite (quelques secondes)."""
+            from immoscope.sources import dpe
+
+            return dpe.ingest_archive(ds)
+
         i_dvf, i_dpe, i_rents, i_insee = ingest_dvf(), ingest_dpe(), ingest_rents(), ingest_insee()
+        i_archive = ingest_dpe_archive()
         i_communes, i_stations = ingest_communes(), ingest_stations()
         i_risks = ingest_risks()
         i_communes >> i_risks  # Géorisques est interrogé avec les codes INSEE des communes
@@ -146,8 +147,15 @@ def immoscope_pipeline():
 
             return job.run_risks(ds)
 
+        @task(pool="spark", execution_timeout=timedelta(hours=2))
+        def format_dpe_archive(ds=None):
+            from immoscope.jobs import format_dpe as job
+
+            return job.run_archive(ds)
+
+        f_dvf, f_dpe, f_archive = i_dvf >> format_dvf(), i_dpe >> format_dpe(), i_archive >> format_dpe_archive()
         formatted = [
-            i_dvf >> format_dvf(), i_dpe >> format_dpe(), i_rents >> format_rents(),
+            f_dvf, f_dpe, i_rents >> format_rents(),
             i_insee >> format_insee(), i_communes >> format_communes(), i_stations >> format_stations(),
             i_risks >> format_risks(),
         ]
@@ -159,6 +167,12 @@ def immoscope_pipeline():
             from immoscope.jobs import combine
 
             return combine.run(ds)
+
+        @task(**SPARK)
+        def match_dvf_dpe(ds=None):
+            from immoscope.jobs import match_dvf_dpe as job
+
+            return job.run(ds)
 
         @task(execution_timeout=timedelta(hours=1))
         def train_price_model(ds=None):
@@ -174,7 +188,21 @@ def immoscope_pipeline():
 
         combined = combine_market_indicators()
         formatted >> combined
-        scored = combined >> train_price_model() >> score_opportunities()
+        matched = match_dvf_dpe()
+        [f_dvf, f_dpe, f_archive] >> matched
+        trained = train_price_model()
+        [combined, matched] >> trained
+        scored = trained >> score_opportunities()
+
+    with TaskGroup("lakehouse", tooltip="usage -> tables Apache Iceberg (snapshots, time travel)"):
+
+        @task(**SPARK)
+        def publish_iceberg(ds=None):
+            from immoscope.jobs import iceberg
+
+            return iceberg.run(ds)
+
+        [scored, matched] >> publish_iceberg()
 
     with TaskGroup("exposition", tooltip="usage -> Elasticsearch -> Kibana"):
 
@@ -190,7 +218,7 @@ def immoscope_pipeline():
 
             return kibana.run(ds)
 
-        scored >> index_elasticsearch() >> publish_kibana_dashboard()
+        [scored, matched] >> index_elasticsearch() >> publish_kibana_dashboard()
 
 
 immoscope_pipeline()

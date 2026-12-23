@@ -4,14 +4,16 @@
 # En local, monter ses identifiants ADC (gcloud auth application-default login) :
 #   GCP_ADC_DIR=$HOME/.config/gcloud docker compose -f docker-compose.yml -f docker-compose.gcp.yml up -d
 #
-# Variables du .env de la VM : DOMAIN (ex. 34-156-207-17.sslip.io), DEMO_USER,
-# KIBANA_AUTH_HASH (bcrypt, `caddy hash-password`), KIBANA_PUBLIC_URL, AIRFLOW_PUBLIC_URL.
+# Variables du .env de la VM (écrites par infra/gcp/vm-setup.sh) : DOMAIN (noms sslip.io de la VM),
+# PROXY_KEY (secret partagé avec le relais Cloud Run), AIRFLOW_PUBLIC_URL, KIBANA_PUBLIC_URL,
+# mots de passe Elasticsearch / Kibana / démo.
 
 x-gcp-env: &gcp-env
   DATALAKE_URI: gs://immoscope-ai-datalake
   GOOGLE_CLOUD_PROJECT: immoscope-ai
   SPARK_DRIVER_MEMORY: 4g
   AIRFLOW__WEBSERVER__BASE_URL: ${AIRFLOW_PUBLIC_URL:-http://localhost:8088}
+  AIRFLOW__WEBSERVER__COOKIE_SECURE: "true"
 
 services:
   airflow-init:
@@ -41,8 +43,7 @@ services:
     image: caddy:2.8-alpine
     environment:
       DOMAIN: ${DOMAIN}
-      DEMO_USER: ${DEMO_USER:-immoscope}
-      KIBANA_AUTH_HASH: ${KIBANA_AUTH_HASH}
+      PROXY_KEY: ${PROXY_KEY:?PROXY_KEY manquant dans .env}
     ports:
       - "80:80"
       - "443:443"
