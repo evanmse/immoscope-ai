@@ -68,7 +68,7 @@ SOURCES = [
     ("dvf", "real_estate", "dvf", "Demandes de valeurs foncières géolocalisées", "DGFiP / Etalab",
      "semestrielle", "https://files.data.gouv.fr/geo-dvf/"),
     ("dpe", "energy", "dpe", "Diagnostics de performance énergétique (logements existants)", "ADEME",
-     "quotidienne", "https://data.ademe.fr/datasets/dpe03existant"),
+     "hebdomadaire", "https://data.ademe.fr/datasets/dpe03existant"),
     ("loyers", "real_estate", "rents", "Carte des loyers 2025", "Ministère du Logement / ANIL",
      "annuelle", "https://www.data.gouv.fr/datasets/carte-des-loyers-indicateurs-de-loyers-dannonce-par-commune-en-2025"),
     ("insee", "territory", "insee", "Comparateur de territoires (catalogue Melodi)", "INSEE",

@@ -14,12 +14,15 @@ Firebase Hosting ne transmet que le cookie « __session » : Airflow et Kibana l
 from __future__ import annotations
 
 import json
+import os
 import secrets
+import ssl
 import subprocess
 import sys
 import tempfile
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 PROJECT = "immoscope-ai"
 REGION = "europe-west1"
@@ -60,6 +63,14 @@ def gcloud(*args: str, check: bool = True, stdin: str | None = None) -> str:
     return res.stdout.strip() if not res.returncode else ""
 
 
+def tls_context():
+    """Python de python.org sur macOS n'a pas de certificats racine : repli sur ceux du système."""
+    ctx = ssl.create_default_context()
+    if not ctx.cert_store_stats()["x509_ca"] and os.path.exists("/etc/ssl/cert.pem"):
+        ctx.load_verify_locations("/etc/ssl/cert.pem")
+    return ctx
+
+
 def api(method: str, url: str, body: dict | None = None, ok404: bool = False) -> dict:
     token = subprocess.run(["gcloud", "auth", "print-access-token"], capture_output=True, text=True,
                            check=True).stdout.strip()
@@ -67,7 +78,7 @@ def api(method: str, url: str, body: dict | None = None, ok404: bool = False) ->
                                  headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json",
                                           "x-goog-user-project": PROJECT})
     try:
-        with urllib.request.urlopen(req, timeout=60) as r:
+        with urllib.request.urlopen(req, timeout=60, context=tls_context()) as r:
             return json.loads(r.read() or b"{}")
     except urllib.error.HTTPError as e:
         detail = e.read().decode()[:1500]
@@ -175,10 +186,15 @@ def main() -> None:
                 "--format=value(networkInterfaces[0].accessConfigs[0].natIP)")
     domain = f"{ip.replace('.', '-')}.sslip.io"
     ensure_secret()
+    # Relais d'abord, en parallèle : ils ne dépendent pas de Firebase.
+    with ThreadPoolExecutor(len(SITES)) as pool:
+        run_urls = list(pool.map(
+            lambda kv: deploy_relay(kv[1][0], f"{kv[1][1]}.{domain}", f"{kv[0]}.web.app"), SITES.items()))
+    for run_url in run_urls:
+        print(f"relais : {run_url}")
     ensure_firebase()
     urls = {}
-    for site, (service, sub) in SITES.items():
-        run_url = deploy_relay(service, f"{sub}.{domain}", f"{site}.web.app")
+    for (site, (service, sub)), run_url in zip(SITES.items(), run_urls, strict=True):
         urls[sub] = publish_site(site, service)
         print(f"{urls[sub]}  ->  {run_url}  ->  https://{sub}.{domain}")
     env = (f"APP_PUBLIC_URL={urls['immoscope']}\nAIRFLOW_PUBLIC_URL={urls['airflow']}\n"

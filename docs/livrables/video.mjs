@@ -22,7 +22,9 @@ const stats = await api('/api/stats');
 const session = existsSync('.session.json') ? '.session.json' : undefined;
 const res = existsSync('resultats.json') ? JSON.parse(readFileSync('resultats.json', 'utf8')) : {};
 
-const fr = (v, d = 0) => Number(v).toLocaleString('fr-FR', { maximumFractionDigits: d, minimumFractionDigits: d });
+// Espaces fines insécables -> espaces simples (rendues partout, lues correctement par `say`).
+const fr = (v, d = 0) => Number(v).toLocaleString('fr-FR', { maximumFractionDigits: d, minimumFractionDigits: d })
+  .replace(/[\u202f\u00a0]/g, ' ');
 const millions = (v) => `${fr(v / 1e6, 1)} millions`;
 const m = meta.modele;
 const vv = (meta.valeur_verte ?? []).filter((l) => l.type_local === 'Appartement');
@@ -103,7 +105,7 @@ const scenes = [
   },
   session ? {
     voix: `Le tableau de bord Kibana est importé automatiquement par le DAG. Il montre les indicateurs clés, la carte de l'ImmoScore, le classement des communes, `
-      + `les nouveaux diagnostics reçus chaque jour, la comparaison du modèle avec la baseline, et la valeur verte par étiquette énergétique.`,
+      + `le nombre de diagnostics établis par jour, la comparaison du modèle avec la baseline, et la valeur verte par étiquette énergétique.`,
     run: async (p) => {
       await aller(p, `${KIBANA}/app/dashboards#/view/immoscope-dashboard`);
       await pause(p, 9000);
@@ -126,8 +128,9 @@ const scenes = [
     run: async (p) => {
       await aller(p, `${APP}/explorer`);
       await pause(p, 4000);
-      await p.mouse.move(W / 2, H / 2 + 60);
-      for (let i = 0; i < 3; i++) { await p.mouse.wheel(0, -250); await pause(p, 900); }
+      await p.mouse.move(W / 2 + 120, H / 2 + 40);
+      await pause(p, 2500);
+      await p.mouse.move(W / 2 + 40, H / 2 - 20, { steps: 25 });
     },
   },
   {

@@ -1,12 +1,13 @@
 """Ingestion des DPE logements existants (ADEME) vers raw/energy/dpe.
 
 Source : API Data Fair de l'ADEME, jeu `dpe03existant` (DPE depuis juillet 2021),
-mise à jour quotidienne par l'ADEME. Licence Ouverte 2.0. Aucune clé d'API.
+mise à jour hebdomadaire par l'ADEME (suspendue du 15/12/2026 à début janvier 2027).
+Licence Ouverte 2.0. Aucune clé d'API.
 https://data.ademe.fr/datasets/dpe03existant
 
 Chaque run télécharge une fenêtre glissante (DPE_WINDOW_DAYS, 365 jours par défaut)
-qui se termine à la date du run : le tableau de bord suit ainsi, jour après jour,
-les nouveaux diagnostics. Les pages de l'API sont stockées telles quelles (NDJSON gzip).
+qui se termine à la date du run : les nouveaux diagnostics sont repris dès leur
+publication, sans intervention. Les pages de l'API sont stockées telles quelles (NDJSON gzip).
 
 Archive (raw/energy/dpe_archive) : les DPE des années civiles terminées, depuis 2021,
 servent à retrouver le DPE de chaque logement vendu (les ventes DVF ont plusieurs mois

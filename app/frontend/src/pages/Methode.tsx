@@ -50,7 +50,7 @@ function TableSources({ meta }: { meta: Meta }) {
               <td>{s.producteur}</td>
               <td>{s.licence}</td>
               <td>
-                <span className={s.frequence === 'quotidienne' ? 'etiquette etiquette--accent' : 'etiquette'}>{s.frequence}</span>
+                <span className={s.frequence === 'hebdomadaire' ? 'etiquette etiquette--accent' : 'etiquette'}>{s.frequence}</span>
               </td>
               <td className="num">{periode(s.periode)}</td>
               <td className="droite num">{nombre(s.volume)}</td>
@@ -447,6 +447,8 @@ export default function Methode() {
                   </li>
                   <li>
                     Un DPE n’est établi qu’à la vente ou à la location : les diagnostics récents ne couvrent qu’une partie du parc de logements.
+                    L’ADEME publie les nouveaux DPE chaque semaine, avec une suspension annoncée du 15 décembre 2026 à début janvier 2027
+                    {stats.data?.dernier_dpe && <> : le plus récent ici date du {date(stats.data.dernier_dpe)}</>}.
                   </li>
                   <li>
                     Le prix prédit est une référence statistique, pas une estimation d’expert : un bien précis peut s’en écarter fortement (état,

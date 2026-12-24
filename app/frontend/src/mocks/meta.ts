@@ -21,7 +21,7 @@ export const META: Meta = {
       producteur: 'ADEME',
       licence: 'Licence Ouverte 2.0',
       url: 'https://data.ademe.fr/datasets/dpe03existant',
-      frequence: 'quotidienne',
+      frequence: 'hebdomadaire',
       periode: '2021-07-01 → 2026-12-08',
       volume: 2148730,
     },

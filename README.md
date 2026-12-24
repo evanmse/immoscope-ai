@@ -147,7 +147,7 @@ iceberg/       tables Apache Iceberg (métadonnées, snapshots), à côté de da
 | Source | Contenu | Fréquence | Accès |
 |---|---|---|---|
 | DVF géolocalisées (DGFiP / Etalab) | ventes réelles, prix, surfaces, coordonnées | semestrielle | fichiers data.gouv |
-| **DPE ADEME** (`dpe03existant`) | étiquette énergie, consommation, année de construction | **quotidienne** | API Data Fair |
+| **DPE ADEME** (`dpe03existant`) | étiquette énergie, consommation, année de construction | **hebdomadaire** | API Data Fair |
 | Carte des loyers 2025 (ministère / ANIL) | loyer d'annonce au m² par commune | annuelle | API data.gouv.fr |
 | INSEE, comparateur de territoires | population, niveau de vie, vacance, emplois | annuelle | catalogue Melodi |
 | Découpage administratif | communes, arrondissements, centres | annuelle | geo.api.gouv.fr |
@@ -155,7 +155,8 @@ iceberg/       tables Apache Iceberg (métadonnées, snapshots), à côté de da
 | Géorisques (GASPAR) | risques recensés par commune | mensuelle | API Géorisques |
 
 Chaque observation garde sa date réelle : une donnée ancienne n'est jamais présentée
-comme actuelle (DVF est publié avec plusieurs mois de décalage). RGPD : uniquement des
+comme actuelle (DVF est publié avec plusieurs mois de décalage ; l'ADEME a suspendu la mise à
+jour des DPE du 15/12/2026 à début janvier 2027, le dernier DPE disponible date du 09/12/2026). RGPD : uniquement des
 données ouvertes, sans nom ni identité ; l'application n'affiche aucune adresse, demande aux
 moteurs de recherche de ne pas indexer ses pages (conditions de réutilisation de DVF) et
 n'enregistre jamais le profil investisseur saisi.

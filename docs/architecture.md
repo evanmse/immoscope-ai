@@ -6,7 +6,7 @@
 flowchart LR
   subgraph Sources["Sources ouvertes (API REST, sans clé)"]
     DVF[DVF géolocalisées]
-    DPE[DPE ADEME<br/>quotidien]
+    DPE[DPE ADEME<br/>hebdomadaire]
     LOY[Carte des loyers]
     INSEE[INSEE Melodi]
     GEO[geo.api.gouv.fr]

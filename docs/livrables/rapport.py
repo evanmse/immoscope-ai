@@ -73,7 +73,7 @@ ARCHI = """
  <g fill="#eef0fa" stroke="#2f3c8f">
   <rect x="10" y="40" width="150" height="250" rx="8"/></g>
  <text x="85" y="30" text-anchor="middle" font-weight="700">7 sources ouvertes</text>
- <g font-size="11"><text x="22" y="66">DVF (DGFiP / Etalab)</text><text x="22" y="98">DPE ADEME (quotidien)</text>
+ <g font-size="11"><text x="22" y="66">DVF (DGFiP / Etalab)</text><text x="22" y="98">DPE ADEME (hebdo.)</text>
  <text x="22" y="130">Carte des loyers (ANIL)</text><text x="22" y="162">INSEE Melodi</text>
  <text x="22" y="194">geo.api.gouv.fr</text><text x="22" y="226">IDF Mobilités (gares)</text>
  <text x="22" y="258">Géorisques (GASPAR)</text></g>
@@ -227,7 +227,8 @@ moins cher que les caractéristiques des biens ne le laissaient prévoir.</li>
 
 <h2>2. Sources de données</h2>
 <p>Toutes les sources sont publiques, sans clé d’API, sous Licence Ouverte 2.0 ou ODbL. L’API DPE de l’ADEME est
-alimentée tous les jours : c’est la source qui rend le tableau de bord vivant au quotidien.</p>
+la plus vivante : mise à jour chaque semaine. L’ADEME a toutefois suspendu ces mises à jour du 15 décembre 2026 à début janvier
+2027 ; le DAG continue de tourner chaque jour et reprendra les nouveaux DPE dès leur publication.</p>
 <table><thead><tr><th>Source</th><th>Producteur</th><th>Licence</th><th>Fréquence</th><th class='r'>Volume</th></tr></thead>
 <tbody>{sources_rows}</tbody></table>
 <p class="note">Volumes de la version du {e(meta['date_version'])}. DPE : fenêtre glissante de 365 jours, plus une archive

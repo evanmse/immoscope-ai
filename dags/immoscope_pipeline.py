@@ -4,7 +4,7 @@
 rattraper une date réécrit ses dossiers et ses index, sans doublon.
 
 Sources (API REST / fichiers ouverts, sans clé) :
-  DVF géolocalisées, DPE ADEME (quotidien), Carte des loyers, INSEE (Melodi),
+  DVF géolocalisées, DPE ADEME (hebdomadaire), Carte des loyers, INSEE (Melodi),
   geo.api.gouv.fr, IDF Mobilités, Géorisques.
 Les jobs Spark partagent le pool `spark` (2 places) pour ne pas saturer la mémoire.
 

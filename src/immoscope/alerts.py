@@ -14,8 +14,12 @@ import json
 import logging
 import os
 import urllib.request
+from datetime import UTC, datetime, timedelta
 
 log = logging.getLogger(__name__)
+
+# Run quotidien : date du run + 1 jour (fin de l'intervalle) + 3 h de SLA + 6 h de marge.
+SLA_MAX_AGE = timedelta(hours=33)
 
 
 def send(title: str, message: str, link: str | None = None, priority: str = "high",
@@ -55,7 +59,16 @@ def on_task_failure(context) -> None:
 
 
 def on_sla_miss(dag, task_list, blocking_task_list, slas, blocking_tis) -> None:
-    """sla_miss_callback Airflow : une tâche n'a pas fini dans le délai prévu."""
-    tasks = ", ".join(sorted({s.task_id for s in slas}))
+    """sla_miss_callback Airflow : une tâche n'a pas fini dans le délai prévu.
+
+    Airflow compte le délai depuis la date du run : relancer ou rattraper une date passée le
+    dépasse forcément. Seuls les dépassements récents (run quotidien en retard) sont signalés.
+    """
+    now = datetime.now(UTC)
+    late = [s for s in slas if now - s.execution_date < SLA_MAX_AGE]
+    if not late:
+        log.info("SLA dépassé sur un rattrapage (%d tâches) : pas d'alerte", len(slas))
+        return
+    tasks = ", ".join(sorted({s.task_id for s in late}))
     send(title="ImmoScope : SLA dépassé", message=f"DAG {dag.dag_id} : {tasks} toujours en cours après le délai.",
          priority="default")

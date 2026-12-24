@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 from immoscope import alerts
 
 
@@ -47,3 +49,17 @@ def test_send_failure_is_swallowed(monkeypatch):
 
     monkeypatch.setattr(alerts.urllib.request, "urlopen", boom)
     assert alerts.send("Titre", "corps", url="https://ntfy.sh/sujet") is False
+
+
+def test_sla_alert_ignores_backfill(monkeypatch):
+    from datetime import UTC, datetime, timedelta
+
+    sent = []
+    monkeypatch.setattr(alerts, "send", lambda **kw: sent.append(kw["message"]))
+    now, dag = datetime.now(UTC), SimpleNamespace(dag_id="immoscope_pipeline")
+    old = SimpleNamespace(task_id="format_dvf", execution_date=now - timedelta(days=3))
+    late = SimpleNamespace(task_id="format_dpe", execution_date=now - timedelta(hours=27, minutes=5))
+    alerts.on_sla_miss(dag, "", "", [old], [])
+    assert sent == []                                    # rattrapage : silence
+    alerts.on_sla_miss(dag, "", "", [old, late], [])
+    assert len(sent) == 1 and "format_dpe" in sent[0] and "format_dvf" not in sent[0]

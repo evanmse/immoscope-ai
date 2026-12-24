@@ -53,7 +53,7 @@ export default function Article() {
           Un investisseur qui hésite entre Montreuil, Argenteuil et Évry doit comparer des prix de vente, des loyers, des diagnostics
           énergétiques, la desserte en transports et les risques naturels. Toutes ces informations sont publiques. Elles sont aussi dispersées
           entre la DGFiP, l’ADEME, le ministère du Logement, l’INSEE, Île-de-France Mobilités et Géorisques, dans des formats et à des rythmes
-          de mise à jour différents : un fichier semestriel ici, une API quotidienne là.
+          de mise à jour différents : un fichier semestriel ici, une API hebdomadaire là.
         </p>
         <p>
           L’objectif d’ImmoScope AI est de rassembler ces sources dans une chaîne automatique et de répondre à une question concrète : avec mon
