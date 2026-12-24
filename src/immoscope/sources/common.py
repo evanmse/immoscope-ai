@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
+import time
 from datetime import UTC, datetime
 
 import requests
@@ -13,7 +15,9 @@ from urllib3.util.retry import Retry
 
 from immoscope import datalake
 
-USER_AGENT = "ImmoScope-AI/1.0 (projet etudiant Big Data; https://github.com/evanmse/immoscope-ai)"
+log = logging.getLogger(__name__)
+
+USER_AGENT = "open-data-etl/1.0"
 
 
 def http_session(retries: int = 5) -> requests.Session:
@@ -27,6 +31,28 @@ def http_session(retries: int = 5) -> requests.Session:
     s.mount("https://", HTTPAdapter(max_retries=retry))
     s.mount("http://", HTTPAdapter(max_retries=retry))
     return s
+
+
+def get_json(http: requests.Session, url: str, params: dict | None = None, attempts: int = 5) -> tuple[str, dict]:
+    """GET JSON avec reprise quand la connexion est coupée pendant la lecture du corps.
+
+    Les reprises de `http_session` couvrent les erreurs HTTP et de connexion, pas une réponse
+    interrompue en cours de route (IncompleteRead) : la page est alors redemandée.
+    """
+    for attempt in range(1, attempts + 1):
+        try:
+            resp = http.get(url, params=params, timeout=180)
+            resp.raise_for_status()
+            return resp.url, resp.json()
+        except (requests.exceptions.ChunkedEncodingError, requests.exceptions.ConnectionError,
+                requests.exceptions.Timeout, requests.exceptions.JSONDecodeError) as e:
+            if attempt == attempts:
+                raise
+            wait = 5 * 2 ** (attempt - 1)
+            log.warning("page interrompue (%s), nouvel essai %d/%d dans %d s", type(e).__name__, attempt + 1,
+                        attempts, wait)
+            time.sleep(wait)
+    raise AssertionError("inatteignable")
 
 
 def departments() -> list[str]:

@@ -27,7 +27,14 @@ from datetime import date, timedelta
 import requests
 
 from immoscope import datalake
-from immoscope.sources.common import departments, file_entry, http_session, read_manifest, write_manifest
+from immoscope.sources.common import (
+    departments,
+    file_entry,
+    get_json,
+    http_session,
+    read_manifest,
+    write_manifest,
+)
 
 API = "https://data.ademe.fr/data-fair/api/v1/datasets/dpe03existant"
 PAGE_SIZE = 10_000
@@ -63,9 +70,7 @@ def _ingest_chunk(http: requests.Session, entity: str, date_version: str, dep: s
     files, url, params, page = [], f"{API}/lines", _query(dep, start, end), 0
     total = None
     while url:
-        resp = http.get(url, params=params, timeout=180)
-        resp.raise_for_status()
-        body = resp.json()
+        page_url, body = get_json(http, url, params)
         total = body.get("total", total)
         results = body.get("results", [])
         if not results:
@@ -75,7 +80,7 @@ def _ingest_chunk(http: requests.Session, entity: str, date_version: str, dep: s
         target = datalake.path("raw", "energy", entity, date_version,
                                partition=f"code_departement={dep}", filename=f"dpe_{tag}_{page:04d}.json.gz")
         datalake.write_bytes(target, content)
-        files.append(file_entry(resp.url, target, content, code_departement=dep, rows=len(results)))
+        files.append(file_entry(page_url, target, content, code_departement=dep, rows=len(results)))
         # Le lien `next` porte le curseur de pagination (paramètre `after`).
         url, params = body.get("next"), None
     log.info("DPE %s %s : %s lignes annoncées, %d pages", entity, tag, total, page)
@@ -145,22 +150,36 @@ def archive_version(date_version: str) -> str | None:
     return None
 
 
+def _ingest_archive_chunk(http: requests.Session, date_version: str, dep: str, year: int) -> list[dict]:
+    """Un département et une année. Un témoin est écrit à la fin : une relance saute ce qui est déjà complet."""
+    version_dir = datalake.path("raw", "energy", "dpe_archive", date_version)
+    marker = f"{version_dir}/_chunks/{dep}_{year}.json"
+    if datalake.exists(marker):
+        return datalake.read_json(marker)
+    fs, folder = datalake.filesystem(f"{version_dir}/code_departement={dep}")
+    for leftover in fs.glob(f"{folder}/dpe_{dep}_{year}_*.json.gz"):  # pages d'un essai interrompu
+        fs.rm(leftover)
+    files = _ingest_chunk(http, "dpe_archive", date_version, dep, f"{year}-01-01", f"{year}-12-31", f"{dep}_{year}")
+    datalake.write_json(marker, files)
+    return files
+
+
 def ingest_archive(date_version: str, session: requests.Session | None = None) -> dict:
-    """Télécharge l'archive des années closes, sauf si une version complète existe déjà."""
+    """Télécharge l'archive des années closes, sauf si une version complète existe déjà.
+
+    Environ 3 millions de DPE au débit limité par l'API : une relance reprend où l'essai
+    précédent s'est arrêté, département par département et année par année.
+    """
     existing = archive_version(date_version)
     if existing:
         log.info("archive DPE %s réutilisée (années %s)", existing, archive_years(date_version))
         return {"version": existing, "downloaded": False}
     years = archive_years(date_version)
-    version_dir = datalake.path("raw", "energy", "dpe_archive", date_version)
-    datalake.delete_prefix(version_dir)
     chunks = [(dep, y) for dep in departments() for y in years]
     workers = int(os.environ.get("DPE_ARCHIVE_WORKERS", "4"))
     with ThreadPoolExecutor(max_workers=workers) as pool:
         parts = list(pool.map(
-            lambda c: _ingest_chunk(session or http_session(), "dpe_archive", date_version, c[0],
-                                    f"{c[1]}-01-01", f"{c[1]}-12-31", f"{c[0]}_{c[1]}"),
-            chunks,
+            lambda c: _ingest_archive_chunk(session or http_session(), date_version, *c), chunks,
         ))
     files = [f for part in parts for f in part]
     if not files:
