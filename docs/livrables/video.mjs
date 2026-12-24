@@ -100,7 +100,7 @@ const scenes = [
   },
   session && {
     voix: `La vue en grille montre l'historique des exécutions. Chaque run utilise sa date comme version : relancer ou rattraper une date réécrit ses dossiers et ses index, sans doublon. `
-      + (res.rattrapage ? `Nous l'avons vérifié en rattrapant plusieurs dates passées : les volumes sont identiques avant et après.` : ''),
+      + (res.rattrapage ? `Nous l'avons vérifié en rattrapant deux dates passées, puis en relançant l'une d'elles une seconde fois : les tables sont identiques, valeur par valeur.` : ''),
     avant: async (p) => { await aller(p, `${AIRFLOW}/dags/immoscope_pipeline/grid`); await pause(p, 2000); },
     run: async (p) => { await pause(p, 4000); await defile(p, 500, 3, 1200); },
   },

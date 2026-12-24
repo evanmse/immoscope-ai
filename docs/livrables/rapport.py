@@ -180,7 +180,7 @@ def build() -> str:
                     f"<tbody>{bf_rows}</tbody></table><p class='note'>{e(bf.get('commentaire', ''))}</p>")
     else:
         bf_block = "<p class='note'>Test de rattrapage : voir le README (airflow dags backfill).</p>"
-    iceberg_txt = f"Après rattrapage : {e(iceberg.get('resume'))}" if iceberg else ""
+    iceberg_txt = f"Vérifié après le rattrapage : {e(iceberg.get('resume'))}" if iceberg else ""
 
     return f"""<!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8"><title>ImmoScope AI - rapport</title>

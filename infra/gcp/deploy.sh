@@ -16,7 +16,8 @@ push_secret() {  # secret Secret Manager -> fichier de /opt/immoscope
 [ "${1:-}" = "--skip-urls" ] || python3 infra/gcp/firebase/deploy_public_urls.py
 TGZ=$(mktemp -t immoscope).tgz
 COPYFILE_DISABLE=1 tar --exclude .git --exclude node_modules --exclude ./datalake --exclude .venv \
-  --exclude ./.env --exclude ./.public.env --exclude ./docs/livrables/video -czf "$TGZ" .
+  --exclude ./.env --exclude ./.public.env --exclude ./docs/livrables/video --exclude ./docs/livrables/captures \
+  --exclude .session.json -czf "$TGZ" .
 ssh_vm "sudo mkdir -p /opt/immoscope && sudo tar -xzf - -C /opt/immoscope" < "$TGZ"
 rm -f "$TGZ"
 [ -f .public.env ] && ssh_vm "sudo tee /opt/immoscope/.public.env >/dev/null" < .public.env

@@ -63,9 +63,10 @@ services:
         airflow users create --role Admin --username "$${AIRFLOW_ADMIN_USER}" \
           --password "$${AIRFLOW_ADMIN_PASSWORD}" --firstname Immo --lastname Scope \
           --email admin@example.org || true
-        # Compte de démonstration en lecture seule (rôle Viewer), recréé pour suivre JURY_PASSWORD.
-        airflow users delete --username jury >/dev/null 2>&1 || true
-        airflow users create --role Viewer --username jury --password "$${JURY_PASSWORD}" \
+        # Compte de démonstration en lecture seule (rôle Viewer), créé une seule fois : le recréer
+        # déconnecterait le jury à chaque déploiement. Pour changer son mot de passe :
+        # `airflow users delete --username jury`, puis relancer airflow-init.
+        airflow users list -o plain | grep -qw jury || airflow users create --role Viewer --username jury --password "$${JURY_PASSWORD}" \
           --firstname Jury --lastname Démo --email jury@example.org
         airflow pools set spark 2 "Jobs Spark : deux à la fois pour la mémoire"
     user: "0:0"

@@ -2,10 +2,12 @@
 // immoscope), puis la session est gardée dans .session.json (non commité) pour les captures
 // et la vidéo. Aucun mot de passe ne passe par ce script.
 //   node login.mjs
+import { existsSync } from 'node:fs';
 import { launch, AIRFLOW, KIBANA } from './browser.mjs';
 
 const browser = await launch({ headless: false });
-const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+const context = await browser.newContext({ viewport: { width: 1280, height: 800 },
+  storageState: existsSync('.session.json') ? '.session.json' : undefined }); // une session encore valide est gardée;
 const airflow = await context.newPage();
 await airflow.goto(`${AIRFLOW}/login/`);
 const kibana = await context.newPage();
