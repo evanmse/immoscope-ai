@@ -12,8 +12,8 @@ const context = await browser.newContext({ viewport: { width: 1440, height: 900 
                                            storageState: state, locale: 'fr-FR' });
 const page = await context.newPage();
 
-async function shot(name, url, { wait = 1500, full = false, prepare } = {}) {
-  await page.goto(url, { waitUntil: 'networkidle', timeout: 90_000 });
+async function shot(name, url, { wait = 1500, full = false, until = 'networkidle', prepare } = {}) {
+  await page.goto(url, { waitUntil: until, timeout: 90_000 });
   if (prepare) await prepare(page);
   await page.waitForTimeout(wait);
   await page.screenshot({ path: `${OUT}/${name}.png`, fullPage: full });
@@ -30,11 +30,18 @@ await shot('app-article', `${APP}/article`);
 await shot('app-api-docs', `${APP}/api/docs`, { wait: 2500 });
 
 if (state) {
-  await shot('airflow-graphe', `${AIRFLOW}/dags/immoscope_pipeline/grid?tab=graph`, { wait: 5000 });
+  await shot('airflow-graphe', `${AIRFLOW}/dags/immoscope_pipeline/grid?tab=graph`, {
+    wait: 4000,
+    prepare: async (p) => {
+      await p.getByLabel(/expand all task groups/i).first().click({ timeout: 8000 }).catch(() => console.log('groupes non dépliés'));
+      await p.waitForTimeout(2500);
+      await p.getByLabel(/fit view/i).first().click({ timeout: 5000 }).catch(() => {});
+    },
+  });
   await shot('airflow-grille', `${AIRFLOW}/dags/immoscope_pipeline/grid`, { wait: 4000 });
-  await shot('kibana-dashboard', `${KIBANA}/app/dashboards#/view/immoscope-dashboard`, { wait: 12000 });
+  await shot('kibana-dashboard', `${KIBANA}/app/dashboards#/view/immoscope-dashboard`, { until: 'load', wait: 20000 });
   await page.setViewportSize({ width: 1440, height: 1800 });
-  await shot('kibana-dashboard-long', `${KIBANA}/app/dashboards#/view/immoscope-dashboard`, { wait: 15000 });
+  await shot('kibana-dashboard-long', `${KIBANA}/app/dashboards#/view/immoscope-dashboard`, { until: 'load', wait: 20000 });
 } else {
   console.log('Pas de .session.json : captures Airflow et Kibana ignorées (lancer login.mjs).');
 }

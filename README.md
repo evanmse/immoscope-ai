@@ -190,13 +190,12 @@ node video.mjs                         # video/ImmoScope_AI_demo.mp4 (voix off m
 
 ## Usage de l'IA générative
 
-Le projet a été développé avec **Claude Code** (Anthropic) comme assistant : écriture et
-refactorisation des jobs Spark, des tests et de l'infrastructure, débogage (dépendances du
-connecteur GCS, objets Kibana, schémas Parquet), rédaction de la documentation, du rapport et
-de l'article. Chaque proposition a été relue, exécutée et vérifiée sur les données réelles
-(tests, contrôles qualité, comparaison avec les sources) ; les choix de méthode (ImmoScore,
-règles de rapprochement, validation du modèle) ont été discutés et validés par l'équipe.
-Aucune donnée personnelle ni secret n'a été transmis à l'assistant.
+Projet réalisé avec **Claude Code** (Anthropic), un assistant qui écrit et exécute du code. Le
+sujet, les objectifs et les grands choix (GCS et VM, région pilote, application web, budget)
+viennent des auteurs. L'assistant a écrit la majeure partie du code, des tests et de
+l'infrastructure, ainsi que la première version de la documentation, du rapport, de l'article et
+du script de la vidéo. Le résultat a été contrôlé par l'exécution : tests unitaires, contrôles
+qualité bloquants, runs réels sur les données publiques.
 
 ## Développement
 

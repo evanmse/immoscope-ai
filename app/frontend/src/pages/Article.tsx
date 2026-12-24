@@ -150,9 +150,10 @@ export default function Article() {
 
         <h2>Et l’IA générative dans tout ça ?</h2>
         <p>
-          Le projet a été développé avec un assistant de code (Claude) utilisé comme binôme : écriture des jobs Spark et des tests, revue des
-          contrôles qualité, rédaction de la documentation. Chaque proposition a été relue et vérifiée sur les données réelles : l’assistant
-          accélère l’écriture, il ne remplace ni la vérification des chiffres ni les choix de méthode, qui restent ceux de l’équipe.
+          Le projet a été réalisé avec un assistant de code, Claude Code, qui a écrit la majeure partie du code, des tests et des textes à partir
+          de nos objectifs et de nos choix. Les tests, les contrôles qualité et les exécutions sur les données réelles ont servi de garde-fou. Ils
+          ont aussi révélé ses erreurs : une source annoncée comme quotidienne alors qu’elle est hebdomadaire, ou des ventes à prix symbolique
+          classées parmi les meilleures affaires.
         </p>
 
         <p className="texte-doux">

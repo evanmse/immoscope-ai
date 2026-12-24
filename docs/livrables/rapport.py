@@ -381,12 +381,13 @@ démonstrations ramène le coût à une dizaine d’euros par mois. Budget GCP d
 </tbody></table>
 
 <h2>12. Usage de l’IA générative</h2>
-<p>Nous avons utilisé <b>Claude Code</b> (Anthropic) comme assistant de développement : écriture et refactorisation des jobs
-Spark et des tests, débogage (conflit de dépendances Guava du connecteur GCS, ordre des colonnes Lens dans Kibana,
-schémas Parquet), rédaction de la documentation, du rapport et de l’article. Chaque proposition a été relue, exécutée et
-vérifiée sur les données réelles (contrôles qualité, comparaisons avec les sources, tests unitaires) ; les choix de méthode
-(pondérations de l’ImmoScore, règles de rapprochement, validation temporelle du modèle) ont été discutés et validés par
-l’équipe, qui sait expliquer chaque partie du code. Aucune donnée personnelle ni secret n’a été transmis à l’assistant.</p>
+<p>Ce projet a été réalisé avec <b>Claude Code</b> (Anthropic), un assistant qui écrit et exécute du code. Le sujet, les objectifs
+et les grands choix (data lake sur GCS et VM plutôt que Cloud Composer, région pilote, application web, budget) viennent des auteurs.
+L’assistant a écrit la majeure partie du code, des tests et de l’infrastructure, ainsi que la première version de la documentation,
+de ce rapport, de l’article et du script de la vidéo, dont la voix est une voix de synthèse.</p>
+<p>Le résultat a été contrôlé par l’exécution : tests unitaires, contrôles qualité bloquants, runs réels sur les données publiques.
+Ces contrôles ont révélé des erreurs de l’assistant, corrigées ensuite : un conflit de dépendances du connecteur GCS, une source
+décrite comme quotidienne alors qu’elle est hebdomadaire, des ventes hors marché présentées comme des opportunités.</p>
 
 <h2>13. Limites et suites</h2>
 <ul>

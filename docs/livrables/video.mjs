@@ -59,7 +59,9 @@ const pause = (p, ms) => p.waitForTimeout(ms);
 const defile = async (p, total, pas = 6, delai = 700) => {
   for (let i = 0; i < pas; i++) { await p.mouse.wheel(0, total / pas); await pause(p, delai); }
 };
-const aller = (p, url) => p.goto(url, { waitUntil: 'networkidle', timeout: 90_000 }).catch(() => {});
+// Chargement d'une page : fait dans `avant`, donc coupé au montage (pas d'écran vide).
+const aller = (p, url, until = 'networkidle') => p.goto(url, { waitUntil: until, timeout: 60_000 }).catch(() => {});
+const vers = (p, ancre) => p.locator(ancre).evaluate((e) => e.scrollIntoView({ block: 'start' })).catch(() => {});
 
 const scenes = [
   {
@@ -81,7 +83,14 @@ const scenes = [
   session ? {
     voix: `Voici le DAG dans Airflow. On retrouve les cinq étapes : ingestion, formatage, usage, publication en tables Iceberg, puis exposition. `
       + `Les jobs Spark partagent un pool de deux places pour tenir en mémoire, chaque tâche a deux reprises, et un échec envoie une notification avec le lien vers le journal.`,
-    run: async (p) => { await aller(p, `${AIRFLOW}/dags/immoscope_pipeline/grid?tab=graph`); await pause(p, 3000); },
+    avant: async (p) => {
+      await aller(p, `${AIRFLOW}/dags/immoscope_pipeline/grid?tab=graph`);
+      await p.getByLabel(/expand all task groups/i).first().click({ timeout: 8000 }).catch(() => {});
+      await pause(p, 2500);
+      await p.getByLabel(/fit view/i).first().click({ timeout: 5000 }).catch(() => {});
+      await pause(p, 1000);
+    },
+    run: (p) => pause(p, 3000),
   } : {
     voix: `Le DAG Airflow enchaîne cinq étapes : ingestion, formatage, usage, publication en tables Iceberg, puis exposition. `
       + `Les jobs Spark partagent un pool de deux places, chaque tâche a deux reprises, et un échec envoie une notification avec le lien vers le journal.`,
@@ -92,7 +101,8 @@ const scenes = [
   session && {
     voix: `La vue en grille montre l'historique des exécutions. Chaque run utilise sa date comme version : relancer ou rattraper une date réécrit ses dossiers et ses index, sans doublon. `
       + (res.rattrapage ? `Nous l'avons vérifié en rattrapant plusieurs dates passées : les volumes sont identiques avant et après.` : ''),
-    run: async (p) => { await aller(p, `${AIRFLOW}/dags/immoscope_pipeline/grid`); await pause(p, 2500); },
+    avant: async (p) => { await aller(p, `${AIRFLOW}/dags/immoscope_pipeline/grid`); await pause(p, 2000); },
+    run: async (p) => { await pause(p, 4000); await defile(p, 500, 3, 1200); },
   },
   {
     voix: `Dans le data lake, chaque fichier suit la convention data, couche, groupe, entité, date de version, puis partition. `
@@ -106,17 +116,14 @@ const scenes = [
   session ? {
     voix: `Le tableau de bord Kibana est importé automatiquement par le DAG. Il montre les indicateurs clés, la carte de l'ImmoScore, le classement des communes, `
       + `le nombre de diagnostics établis par jour, la comparaison du modèle avec la baseline, et la valeur verte par étiquette énergétique.`,
-    run: async (p) => {
-      await aller(p, `${KIBANA}/app/dashboards#/view/immoscope-dashboard`);
-      await pause(p, 9000);
-      await defile(p, 2400, 8, 1200);
-    },
+    avant: async (p) => { await aller(p, `${KIBANA}/app/dashboards#/view/immoscope-dashboard`, 'load'); await pause(p, 18_000); },
+    run: async (p) => { await pause(p, 6000); await p.mouse.move(W - 8, H / 2); await defile(p, 2400, 8, 1200); },
   } : null,
   {
     voix: `Passons à l'application. Le simulateur part du profil de l'investisseur : apport, revenus, objectif et tolérance au risque. `
       + `Il classe les communes et calcule pour chacune la mensualité, le cash-flow, le rendement net et le taux d'endettement.`,
+    avant: async (p) => { await aller(p, `${APP}/`); await pause(p, 1000); },
     run: async (p) => {
-      await aller(p, `${APP}/`);
       await pause(p, 2500);
       await defile(p, 900, 4, 900);
       await p.getByRole('radio', { name: 'Patrimoine' }).first().click().catch(() => {});
@@ -125,9 +132,9 @@ const scenes = [
   },
   {
     voix: `L'explorateur affiche l'ImmoScore de chaque commune sur une carte. En vert, les communes où le loyer est élevé par rapport au prix, avec une bonne desserte et peu de risques.`,
+    avant: async (p) => { await aller(p, `${APP}/explorer`); await pause(p, 2500); },
     run: async (p) => {
-      await aller(p, `${APP}/explorer`);
-      await pause(p, 4000);
+      await pause(p, 3000);
       await p.mouse.move(W / 2 + 120, H / 2 + 40);
       await pause(p, 2500);
       await p.mouse.move(W / 2 + 40, H / 2 - 20, { steps: 25 });
@@ -136,19 +143,15 @@ const scenes = [
   {
     voix: `Chaque commune a sa fiche. Ici Bobigny : les six composantes du score, l'évolution des prix, les loyers, la gare la plus proche, `
       + `et les ventes passées nettement sous le prix prédit par le modèle.`,
-    run: async (p) => { await aller(p, `${APP}/commune/93008`); await pause(p, 3000); await defile(p, 1800, 6, 1100); },
+    avant: async (p) => { await aller(p, `${APP}/commune/93008`); await pause(p, 1000); },
+    run: async (p) => { await pause(p, 3000); await defile(p, 1800, 6, 1100); },
   },
   {
     voix: `Le résultat le plus original vient du rapprochement entre ventes et diagnostics. Aucun identifiant ne relie les deux bases : nous normalisons les adresses `
       + `puis cherchons, pour chaque vente, le diagnostic du même logement, à surface proche et à une date cohérente. `
       + `${a.ventes_appariees ? `${fr(a.ventes_appariees)} ventes ont ainsi trouvé leur diagnostic.` : ''}`,
-    run: async (p) => {
-      await aller(p, `${APP}/methode`);
-      await pause(p, 1500);
-      await p.locator('#dpe-dvf').scrollIntoViewIfNeeded().catch(() => {});
-      await pause(p, 2000);
-      await defile(p, 700, 3, 1200);
-    },
+    avant: async (p) => { await aller(p, `${APP}/methode`); await vers(p, '#dpe-dvf'); await pause(p, 800); },
+    run: async (p) => { await pause(p, 6000); await defile(p, 500, 3, 1500); },
   },
   {
     voix: vv.length
@@ -161,12 +164,8 @@ const scenes = [
   {
     voix: `Côté machine learning, un modèle de gradient boosting prédit le prix au mètre carré. Évalué sur l'année ${m.periode_test?.slice(0, 4)}, qu'il n'a jamais vue, `
       + `il se trompe en moyenne de ${fr(m.mae_modele)} euros par mètre carré, contre ${fr(m.mae_baseline)} pour la médiane de la commune : ${fr(m.gain_mae_pct, 0)} pour cent d'erreur en moins.`,
-    run: async (p) => {
-      await aller(p, `${APP}/methode`);
-      await p.locator('#modele').scrollIntoViewIfNeeded().catch(() => {});
-      await pause(p, 3000);
-      await defile(p, 600, 3, 1200);
-    },
+    avant: async (p) => { await aller(p, `${APP}/methode`); await vers(p, '#modele'); await pause(p, 800); },
+    run: async (p) => { await pause(p, 5000); await defile(p, 400, 3, 1500); },
   },
   {
     voix: `Le projet est déployé sur Google Cloud : une machine virtuelle fait tourner la stack Docker, et les adresses publiques en web point app passent par Firebase Hosting. `
@@ -178,8 +177,9 @@ const scenes = [
   },
   {
     voix: `Enfin, l'article de blog raconte le projet et ses résultats pour un public non technique. `
-      + `Nous avons utilisé un assistant de code, Claude, pour écrire et déboguer plus vite ; chaque proposition a été relue et vérifiée sur les données réelles. Merci de votre attention.`,
-    run: async (p) => { await aller(p, `${APP}/article`); await pause(p, 2500); await defile(p, 1600, 5, 1100); },
+      + `Une grande partie du code a été écrite avec un assistant, Claude Code, puis contrôlée par des tests et des exécutions sur les données réelles. Merci de votre attention.`,
+    avant: async (p) => { await aller(p, `${APP}/article`); await pause(p, 1000); },
+    run: async (p) => { await pause(p, 2500); await defile(p, 1600, 5, 1100); },
   },
 ].filter(Boolean);
 
@@ -204,11 +204,13 @@ const context = await browser.newContext({
 const page = await context.newPage();
 const t0 = Date.now();
 for (const s of scenes) {
+  if (s.avant) await s.avant(page);
   s.debut = (Date.now() - t0) / 1000;
   const fin = Date.now() + s.duree * 1000 + 700;
   await s.run(page);
   const reste = fin - Date.now();
   if (reste > 0) await page.waitForTimeout(reste);
+  s.fin = (Date.now() - t0) / 1000;
 }
 const brut = await page.video().path();
 await context.close();
@@ -217,11 +219,16 @@ renameSync(brut, join(OUT, 'brut.webm'));
 
 // ------------------------------------------------------------------ montage
 
+// Seul l'intervalle [debut, fin] de chaque scène est gardé ; la voix suit la position après coupe.
+let position = 0;
+for (const s of scenes) { s.position = position; position += s.fin - s.debut; }
 const entrees = scenes.flatMap((s) => ['-i', s.audio]);
-const delais = scenes.map((s, i) => `[${i + 1}:a]adelay=${Math.round(s.debut * 1000)}|${Math.round(s.debut * 1000)}[a${i}]`).join(';');
+const images = scenes.map((s, i) => `[0:v]trim=start=${s.debut.toFixed(3)}:end=${s.fin.toFixed(3)},setpts=PTS-STARTPTS[v${i}]`).join(';')
+  + `;${scenes.map((_, i) => `[v${i}]`).join('')}concat=n=${scenes.length}:v=1:a=0,fps=25[film]`;
+const delais = scenes.map((s, i) => `[${i + 1}:a]adelay=${Math.round(s.position * 1000 + 250)}:all=1[a${i}]`).join(';');
 const mix = `${delais};${scenes.map((_, i) => `[a${i}]`).join('')}amix=inputs=${scenes.length}:normalize=0[voix]`;
-execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', join(OUT, 'brut.webm'), ...entrees, '-filter_complex', mix,
-  '-map', '0:v', '-map', '[voix]', '-c:v', 'libx264', '-preset', 'medium', '-crf', '22', '-pix_fmt', 'yuv420p',
+execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', join(OUT, 'brut.webm'), ...entrees, '-filter_complex', `${images};${mix}`,
+  '-map', '[film]', '-map', '[voix]', '-c:v', 'libx264', '-preset', 'medium', '-crf', '22', '-pix_fmt', 'yuv420p',
   '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', join(OUT, 'ImmoScope_AI_demo.mp4')]);
 const total = duree(join(OUT, 'ImmoScope_AI_demo.mp4'));
 console.log(`video/ImmoScope_AI_demo.mp4 : ${fr(total / 60, 1)} min${total > 600 ? ' (au-delà de 10 min !)' : ''}`);
