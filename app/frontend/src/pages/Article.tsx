@@ -96,12 +96,11 @@ export default function Article() {
             <p>
               Pour les appartements rapprochés, nous avons comparé le prix au m² de chaque vente à la médiane des ventes de la même commune, la
               même année. Les logements classés B se sont vendus en médiane {signe(etiquette('B'))} par rapport à leurs voisins, les C{' '}
-              {signe(etiquette('C'))}, tandis que les D, E et F décrochent ({signe(etiquette('D'))}, {signe(etiquette('E'))},{' '}
-              {signe(etiquette('F'))}).
+              {signe(etiquette('C'))}. Les D se vendent autour de la médiane ({signe(etiquette('D'))}), les E, F et G un peu en dessous ({signe(etiquette('E'))}, {signe(etiquette('F'))} et {signe(etiquette('G'))}).
             </p>
             <blockquote>
               C’est une corrélation, pas un effet causal : une bonne étiquette va souvent avec un immeuble récent ou rénové, qui se vend plus cher
-              pour d’autres raisons. Mais l’ordre est net et cohérent avec les études notariales sur la « valeur verte ».
+              pour d’autres raisons. La prime des bonnes étiquettes est nette, la décote des mauvaises reste faible, et presque rien ne sépare F et G.
             </blockquote>
           </>
         ) : (

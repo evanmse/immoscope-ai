@@ -95,11 +95,11 @@ ARCHI = """
   <rect x="220" y="215" width="135" height="40" rx="6"/></g>
  <g text-anchor="middle" font-size="11"><text x="287" y="232" font-weight="700">Python requests</text><text x="287" y="246">ingestion API</text>
  <text x="450" y="232" font-weight="700">Apache Spark</text><text x="450" y="246">formatage, jointures</text>
- <text x="613" y="232" font-weight="700">scikit-learn + Iceberg</text><text x="613" y="246">modèle, tables versionnées</text></g>
+ <text x="613" y="232" font-weight="700">scikit-learn + Iceberg</text><text x="613" y="246" font-size="10">modèle, tables versionnées</text></g>
  <g fill="#fff" stroke="#2f3c8f"><rect x="300" y="268" width="300" height="40" rx="6"/></g>
  <text x="450" y="286" text-anchor="middle" font-weight="700">Elasticsearch 8 : index versionnés + alias</text>
  <text x="450" y="300" text-anchor="middle" font-size="11">bascule atomique, comptes et rôles X-Pack</text>
- <g stroke="#566072" marker-end="url(#f)"><line x1="613" y1="180" x2="560" y2="266"/></g>
+ <g stroke="#566072" marker-end="url(#f)"><path d="M560 180V207H532V266" fill="none"/></g>
  <g fill="#eef0fa" stroke="#2f3c8f"><rect x="740" y="60" width="150" height="70" rx="8"/><rect x="740" y="150" width="150" height="70" rx="8"/>
   <rect x="740" y="240" width="150" height="70" rx="8"/></g>
  <g text-anchor="middle"><text x="815" y="85" font-weight="700">Application</text><text x="815" y="102" font-size="11">FastAPI + React</text>
@@ -108,7 +108,8 @@ ARCHI = """
  <text x="815" y="207" font-size="11">immoscope-kibana.web.app</text>
  <text x="815" y="265" font-weight="700">Airflow UI</text><text x="815" y="282" font-size="11">suivi des runs</text>
  <text x="815" y="297" font-size="11">immoscope-airflow.web.app</text></g>
- <g stroke="#566072" marker-end="url(#f)"><line x1="600" y1="288" x2="738" y2="100"/><line x1="600" y1="288" x2="738" y2="185"/></g>
+ <g stroke="#566072" marker-end="url(#f)"><path d="M600 288H724V95H738" fill="none"/>
+  <path d="M724 185H738" fill="none"/><path d="M710 305H738" fill="none"/></g>
 </svg>
 """
 
@@ -148,10 +149,15 @@ def build() -> str:
     dep_rows = "".join(
         f"<tr><td>{code} {e(nom)}</td><td class='r'>{k}</td><td class='r'>{n(s, 1)}</td><td class='r'>{pct(r)}</td>"
         f"<td class='r'>{n(p)} €</td><td class='r'>{t}</td></tr>" for code, nom, k, s, r, p, t in par_dep)
-    vv_rows = "".join(
-        f"<tr><td>{e(v['type_local'])}</td><td><b class='dpe dpe-{e(v['etiquette_dpe'])}'>{e(v['etiquette_dpe'])}</b></td>"
-        f"<td class='r'>{n(v['nb_ventes'])}</td><td class='r'>{pct(v['ecart_prix_median_pct'], sign=True)}</td>"
-        f"<td class='r'>{n(v['prix_m2_median'])} €</td></tr>" for v in vv)
+    def vv_table(type_local: str) -> str:
+        rows = "".join(
+            f"<tr><td><b class='dpe dpe-{e(v['etiquette_dpe'])}'>{e(v['etiquette_dpe'])}</b></td>"
+            f"<td class='r'>{n(v['nb_ventes'])}</td><td class='r'>{pct(v['ecart_prix_median_pct'], sign=True)}</td>"
+            f"<td class='r'>{n(v['prix_m2_median'])} €</td></tr>" for v in vv if v["type_local"] == type_local)
+        return (f"<table><thead><tr><th>{type_local}s</th><th class='r'>Ventes</th><th class='r'>Écart médian</th>"
+                f"<th class='r'>Prix médian /m²</th></tr></thead><tbody>{rows}</tbody></table>")
+
+    vv_tables = f"<div class='deux'>{vv_table('Appartement')}{vv_table('Maison')}</div>" if vv else ""
     imp_rows = "".join(f"<tr><td>{e(i['variable'])}</td><td class='r'>{n(i['importance'] * 100, 1)} %</td></tr>"
                        for i in (mo.get("importances") or [])[:8])
 
@@ -202,7 +208,7 @@ def build() -> str:
   </div>
   <h2>Résumé</h2>
   <p>Un investisseur qui compare des communes doit réunir des prix de vente, des loyers, des diagnostics énergétiques, la
-  desserte et les risques naturels, publiés par six organismes à des rythmes différents. ImmoScope AI automatise cette
+  desserte et les risques naturels, publiés par sept producteurs à des rythmes différents. ImmoScope AI automatise cette
   collecte dans un DAG Airflow quotidien, range les données dans un data lake GCS en trois couches (raw, formatted, usage),
   les transforme avec Spark, entraîne un modèle de prix au m² comparé à une baseline, calcule un ImmoScore par commune et
   par type de bien, et expose le résultat dans Elasticsearch, Kibana et une application web avec simulateur. Une analyse
@@ -264,8 +270,7 @@ bornées (surface, prix, année de construction), dédoublonnage, Parquet partit
 <li><b>Exposition</b> : indexation Elasticsearch puis import du tableau de bord Kibana.</li>
 </ul>
 <p><b>Robustesse.</b> Pool Spark de deux places pour la mémoire, deux reprises par tâche, SLA de 3 heures. Une tâche qui
-échoue après ses reprises (ou un SLA dépassé) envoie une notification push (ntfy) avec le lien vers son journal
-{alerte_txt}. {runs_txt}</p>
+échoue après ses reprises (ou un SLA dépassé) envoie une notification push (ntfy) avec le lien vers son journal{alerte_txt}. {runs_txt}</p>
 </section>
 
 <section>
@@ -317,16 +322,16 @@ test sur {e(mo.get('periode_test'))} ({n(mo.get('n_test'))} ventes) que le modè
 </div>
 <p>Le modèle réduit l’erreur absolue de {pct(mo.get('gain_mae_pct'))} par rapport à la baseline. Les importances sont
 mesurées par permutation sur le jeu de test. L’intervalle à 80 % (régressions quantiles 10 % et 90 %) contient
-{pct((mo.get('couverture_intervalle_80') or 0) * 100)} des prix réels, proche de la cible.</p>
+{pct((mo.get('couverture_intervalle_80') or 0) * 100)} des prix réels, un peu sous la cible.</p>
 
 <h2>8. Résultats</h2>
 <h3>Valeur verte en Île-de-France</h3>
 <p>Écart médian entre le prix au m² d’une vente et la médiane des ventes de la même commune, du même type et de la même
 année, selon l’étiquette DPE du logement (rapprochements sûrs, 30 ventes au moins par case).</p>
-<table><thead><tr><th>Type</th><th>Étiquette</th><th class='r'>Ventes</th><th class='r'>Écart médian</th><th class='r'>Prix médian</th></tr></thead>
-<tbody>{vv_rows}</tbody></table>
-<p class="note">Corrélation et non effet causal : l’étiquette va de pair avec l’âge, l’état et le type d’immeuble. L’ordre
-des étiquettes est toutefois net et cohérent avec les études notariales sur la valeur verte.</p>
+{vv_tables}
+<p class="note">Corrélation et non effet causal : l’étiquette va de pair avec l’âge, l’état et le type d’immeuble. Pour les
+appartements, la prime des étiquettes A à C est nette ; la décote de E à G reste faible, sans écart notable entre F et G. Pour les
+maisons, les écarts sont de quelques pour cent.</p>
 </section>
 
 <section>

@@ -156,7 +156,7 @@ const scenes = [
   {
     voix: vv.length
       ? `Résultat : à commune, type et année égaux, un appartement classé B se vend ${ecart('B')} par rapport aux ventes comparables, un appartement classé C ${ecart('C')}, `
-        + `tandis qu'un appartement classé F se vend ${ecart('F')}. C'est une corrélation et non un effet causal, mais l'ordre des étiquettes est net.`
+        + `tandis qu'un appartement classé F se vend ${ecart('F')}. C'est une corrélation et non un effet causal : les bonnes étiquettes vont souvent avec des immeubles récents.`
       : `Les résultats de la valeur verte seront affichés après le prochain passage du pipeline.`,
     run: (p) => p.setContent(slide('Valeur verte des appartements', `<table><tr><th>Étiquette</th><th class="r">Ventes rapprochées</th>
       <th class="r">Écart au prix médian de la commune</th></tr>${lignesVV}</table>`)),

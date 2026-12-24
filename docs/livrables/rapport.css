@@ -9,7 +9,7 @@ ul { margin: 0 0 2.5mm; padding-left: 5mm; }
 li { margin: 0 0 1mm; }
 a { color: #2f3c8f; text-decoration: none; }
 code { font-family: "SF Mono", Menlo, monospace; font-size: 8.4pt; background: #eef0fa; padding: 0 3px; border-radius: 3px; }
-section { break-before: page; }
+section { break-before: auto; }
 section.garde { break-before: auto; }
 .sur { color: #7f8797; font-size: 9pt; margin: 0; text-transform: uppercase; letter-spacing: 1px; }
 .sous { font-size: 12pt; color: #566072; margin-bottom: 4mm; text-align: left; }
@@ -19,7 +19,7 @@ th, td { padding: 1.3mm 2mm; border-bottom: 1px solid #e3e6ec; text-align: left;
 th { background: #f4f5f8; font-weight: 600; }
 .r { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 table.liens th { width: 38mm; background: none; color: #566072; font-weight: 500; }
-.chiffres { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3mm; margin: 4mm 0; }
+.chiffres { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3mm; margin: 4mm 0; break-inside: avoid; }
 .chiffres div { border: 1px solid #e3e6ec; border-radius: 6px; padding: 3mm; background: #f8f9fb; }
 .chiffres b { display: block; font-size: 15pt; color: #2f3c8f; font-variant-numeric: tabular-nums; }
 .chiffres span { font-size: 8.2pt; color: #566072; }
