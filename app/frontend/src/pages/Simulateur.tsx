@@ -21,7 +21,7 @@ function Hero() {
           Où investir en Île-de-France&nbsp;?
         </h1>
         <p className="hero__sous">
-          ImmoScope croise six sources de données ouvertes (ventes DVF, diagnostics DPE, loyers, INSEE, gares et risques naturels) pour classer les communes selon votre profil d’investisseur.
+          ImmoScope croise sept sources de données ouvertes (ventes DVF, diagnostics DPE, loyers, INSEE, découpage administratif, gares et risques naturels) pour classer les communes selon votre profil d’investisseur.
         </p>
       </div>
       <div className="hero__kpis" aria-live="polite">
