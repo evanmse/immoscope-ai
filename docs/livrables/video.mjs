@@ -6,7 +6,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { launch, APP, AIRFLOW, KIBANA } from './browser.mjs';
+import { launch, sessionValide, APP, AIRFLOW, KIBANA } from './browser.mjs';
 
 const OUT = 'video';
 const VOICE = process.env.VOICE ?? 'Thomas';
@@ -19,7 +19,8 @@ mkdirSync(join(OUT, 'voix'), { recursive: true });
 const api = async (p) => (await fetch(`${APP}${p}`)).json();
 const meta = await api('/api/meta');
 const stats = await api('/api/stats');
-const session = existsSync('.session.json') ? '.session.json' : undefined;
+const browser = await launch();
+const session = await sessionValide(browser); // sinon : captures d'écran déjà prises, sinon diapositives
 const res = existsSync('resultats.json') ? JSON.parse(readFileSync('resultats.json', 'utf8')) : {};
 
 // Espaces fines insécables -> espaces simples (rendues partout, lues correctement par `say`).
@@ -49,6 +50,13 @@ const slide = (titre, corps, sur = 'ImmoScope AI') => `<!DOCTYPE html><html lang
   table{border-collapse:collapse;font-size:21px;width:100%}td,th{padding:7px 12px;border-bottom:1px solid #e3e6ec;text-align:left}
   .r{text-align:right} code{font-family:Menlo,monospace;font-size:20px;background:#eef0fa;padding:2px 6px;border-radius:4px}
 </style></head><body><p class="sur">${sur}</p>${titre ? `<h1>${titre}</h1>` : ''}${corps}</body></html>`;
+
+// Capture réelle affichée plein cadre : zone [x, y, largeur, hauteur] en pixels CSS d'une page large de 1440.
+const capture = (nom) => (existsSync(`captures/${nom}.png`) ? `data:image/png;base64,${readFileSync(`captures/${nom}.png`).toString('base64')}` : null);
+const vue = (src, [x, y, w, h], cible = Math.min(W / w, H / h)) => `<!DOCTYPE html><html><body style="margin:0;background:#f4f5f8;height:${H}px;display:grid;place-items:center">
+  <div style="width:${w * cible}px;height:${h * cible}px;overflow:hidden;position:relative"><img id="i" src="${src}" style="position:absolute;width:${1440 * cible}px;left:${-x * cible}px;top:${-y * cible}px"></div></body></html>`;
+const imgAirflow = capture('airflow-graphe');
+const imgKibana = capture('kibana-dashboard-long');
 
 const lignesVV = vv.map((l) => `<tr><td>${l.etiquette_dpe}</td><td class="r">${fr(l.nb_ventes)}</td>`
   + `<td class="r">${l.ecart_prix_median_pct > 0 ? '+' : ''}${fr(l.ecart_prix_median_pct, 1)} %</td></tr>`).join('');
@@ -94,15 +102,18 @@ const scenes = [
   } : {
     voix: `Le DAG Airflow enchaîne cinq étapes : ingestion, formatage, usage, publication en tables Iceberg, puis exposition. `
       + `Les jobs Spark partagent un pool de deux places, chaque tâche a deux reprises, et un échec envoie une notification avec le lien vers le journal.`,
-    run: (p) => p.setContent(slide('Le DAG Airflow', `<ul><li><b>Ingestion</b> : DVF, DPE ADEME, loyers, INSEE, communes, gares, Géorisques</li>
+    run: (p) => p.setContent(imgAirflow ? vue(imgAirflow, [500, 0, 940, 565]) : slide('Le DAG Airflow', `<ul><li><b>Ingestion</b> : DVF, DPE ADEME, loyers, INSEE, communes, gares, Géorisques</li>
       <li><b>Formatage</b> Spark : Parquet, UTC, contrôles qualité</li><li><b>Usage</b> : combinaison, ventes x DPE, modèle de prix, ImmoScore</li>
       <li><b>Lakehouse</b> : tables Apache Iceberg</li><li><b>Exposition</b> : Elasticsearch puis Kibana</li></ul>`)),
   },
-  session && {
+  (session || imgAirflow) && {
     voix: `La vue en grille montre l'historique des exécutions. Chaque run utilise sa date comme version : relancer ou rattraper une date réécrit ses dossiers et ses index, sans doublon. `
       + (res.rattrapage ? `Nous l'avons vérifié en rattrapant deux dates passées, puis en relançant l'une d'elles une seconde fois : les tables sont identiques, valeur par valeur.` : ''),
-    avant: async (p) => { await aller(p, `${AIRFLOW}/dags/immoscope_pipeline/grid`); await pause(p, 2000); },
-    run: async (p) => { await pause(p, 4000); await defile(p, 500, 3, 1200); },
+    avant: async (p) => { if (session) { await aller(p, `${AIRFLOW}/dags/immoscope_pipeline/grid`); await pause(p, 2000); } },
+    run: async (p) => {
+      if (!session) return p.setContent(vue(imgAirflow, [0, 0, 500, 565]));
+      await pause(p, 4000); await defile(p, 500, 3, 1200);
+    },
   },
   {
     voix: `Dans le data lake, chaque fichier suit la convention data, couche, groupe, entité, date de version, puis partition. `
@@ -113,11 +124,22 @@ const scenes = [
       <li><code>data/usage/real_estate/opportunity_scores/2026-12-23/</code></li>
       <li><code>iceberg/usage/opportunity_scores/</code> : snapshots, time travel</li></ul>`)),
   },
-  session ? {
+  (session || imgKibana) ? {
     voix: `Le tableau de bord Kibana est importé automatiquement par le DAG. Il montre les indicateurs clés, la carte de l'ImmoScore, le classement des communes, `
-      + `le nombre de diagnostics établis par jour, la comparaison du modèle avec la baseline, et la valeur verte par étiquette énergétique.`,
-    avant: async (p) => { await aller(p, `${KIBANA}/app/dashboards#/view/immoscope-dashboard`, 'load'); await pause(p, 18_000); },
-    run: async (p) => { await pause(p, 6000); await p.mouse.move(W - 8, H / 2); await defile(p, 2400, 8, 1200); },
+      + (session ? `le nombre de diagnostics établis par jour, la comparaison du modèle avec la baseline, et la valeur verte par étiquette énergétique.`
+        : `puis le nombre de diagnostics établis par jour, la répartition des étiquettes énergétiques, et les rendements par département.`),
+    avant: async (p) => {
+      if (session) { await aller(p, `${KIBANA}/app/dashboards#/view/immoscope-dashboard`, 'load'); await pause(p, 18_000); }
+      else { await p.setContent(vue(imgKibana, [0, 0, 1440, 810])); await pause(p, 800); }
+    },
+    run: async (p) => {
+      await pause(p, 6000);
+      if (!session) { // capture de 1440 x 1800 : glissement lent jusqu'en bas
+        await p.evaluate((k) => { const i = document.getElementById('i'); i.style.transition = 'top 9s ease-in-out'; i.style.top = `${-990 * k}px`; }, W / 1440);
+        return;
+      }
+      await p.mouse.move(W - 8, H / 2); await defile(p, 2400, 8, 1200);
+    },
   } : null,
   {
     voix: `Passons à l'application. Le simulateur part du profil de l'investisseur : apport, revenus, objectif et tolérance au risque. `
@@ -196,7 +218,6 @@ console.log(`${scenes.length} scènes, voix off ${fr(totalVoix / 60, 1)} min`);
 
 // ------------------------------------------------------------------ enregistrement
 
-const browser = await launch();
 const context = await browser.newContext({
   viewport: { width: W, height: H }, storageState: session, locale: 'fr-FR',
   recordVideo: { dir: OUT, size: { width: W, height: H } },
