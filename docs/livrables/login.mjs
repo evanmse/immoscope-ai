@@ -13,10 +13,15 @@ await airflow.goto(`${AIRFLOW}/login/`);
 const kibana = await context.newPage();
 await kibana.goto(`${KIBANA}/login`);
 console.log('Connectez-vous dans les deux onglets ; la fenêtre se ferme toute seule ensuite.');
-await Promise.all([
-  airflow.waitForURL((u) => !u.pathname.startsWith('/login'), { timeout: 0 }),
-  kibana.waitForURL((u) => u.pathname.startsWith('/app'), { timeout: 0 }),
-]);
+try {
+  await Promise.all([
+    airflow.waitForURL((u) => !u.pathname.startsWith('/login'), { timeout: 0 }),
+    kibana.waitForURL((u) => u.pathname.startsWith('/app'), { timeout: 0 }),
+  ]);
+} catch {
+  console.log('Fenêtre fermée avant la fin des deux connexions : rien n\'a été enregistré.');
+  process.exit(1);
+}
 await context.storageState({ path: '.session.json' });
 console.log('Session enregistrée dans .session.json');
 await browser.close();
