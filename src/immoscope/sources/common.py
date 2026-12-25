@@ -7,13 +7,16 @@ import json
 import logging
 import os
 import time
-from datetime import UTC, datetime
+import zipfile
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
+from functools import wraps
 
 import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
-from immoscope import datalake
+from immoscope import alerts, datalake
 
 log = logging.getLogger(__name__)
 
@@ -82,3 +85,59 @@ def read_manifest(group: str, entity: str, date_version: str) -> dict:
     fs, p = datalake.filesystem(datalake.path("raw", group, entity, date_version, filename="_manifest.json"))
     with fs.open(p, "rb") as f:
         return json.loads(f.read())
+
+
+# ------------------------------------------------------------------ source indisponible
+
+REUSE_MAX_AGE = timedelta(days=45)
+
+
+def _copy_last_version(group: str, entity: str, date_version: str) -> dict | None:
+    """Recopie la dernière version collectée sous la date du run ; None si aucune n'est assez récente."""
+    versions = [v for v in datalake.list_versions("raw", group, entity) if v != date_version]
+    before = [v for v in reversed(versions) if v < date_version]
+    for dv in before + [v for v in versions if v > date_version]:
+        try:
+            man = read_manifest(group, entity, dv)
+        except FileNotFoundError:
+            continue  # collecte interrompue
+        if datetime.now(UTC) - datetime.fromisoformat(man["retrieved_at"]) > REUSE_MAX_AGE:
+            continue
+        src = datalake.path("raw", group, entity, dv)
+        dst = datalake.path("raw", group, entity, date_version)
+        datalake.delete_prefix(dst)
+        for f in man["files"]:
+            fs, p = datalake.filesystem(f["path"])
+            f["path"] = f["path"].replace(src, dst, 1)
+            datalake.write_bytes(f["path"], fs.cat_file(p))
+        # `retrieved_at` reste la vraie date de collecte : elle est affichée dans l'application.
+        man["reprise_de"] = man.get("reprise_de", dv)
+        datalake.write_json(datalake.path("raw", group, entity, date_version, filename="_manifest.json"), man)
+        return man
+    return None
+
+
+def reuse_if_unavailable(group: str, entity: str) -> Callable:
+    """Pour les sources mises à jour au plus une fois par mois : si le site est indisponible,
+    reprend la dernière version collectée (45 jours au plus) et prévient, au lieu de bloquer le DAG.
+
+    DVF et DPE n'en bénéficient pas : leur absence doit rester un échec visible.
+    """
+    def decorate(ingest: Callable) -> Callable:
+        @wraps(ingest)
+        def run(date_version: str, *args, **kwargs) -> list[str]:
+            try:
+                return ingest(date_version, *args, **kwargs)
+            except (requests.exceptions.RequestException, zipfile.BadZipFile) as e:
+                man = _copy_last_version(group, entity, date_version)
+                if man is None:
+                    raise
+                alerts.send(
+                    title=f"ImmoScope : source {entity} indisponible",
+                    message=f"Run du {date_version} : données collectées le {man['retrieved_at'][:10]} reprises. "
+                            f"Erreur : {type(e).__name__}: {str(e)[:200]}",
+                    priority="low",
+                )
+                return [f["path"] for f in man["files"]]
+        return run
+    return decorate

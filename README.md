@@ -86,6 +86,9 @@ ingestion (7 API + archive DPE) ──► formatting (Spark) ──► usage ─
   Iceberg remplacent leur partition `date_version`.
 - **Qualité** : contrôles entre couches (volumes, unicité, valeurs vides, plages
   plausibles) dans `src/immoscope/quality.py` ; la tâche échoue au lieu de propager.
+- **Source indisponible** : si le site d'une source de référence (loyers, INSEE, communes, gares,
+  Géorisques) ne répond pas, la dernière collecte (45 jours au plus) est reprise avec sa vraie
+  date, et une alerte part. DVF et DPE en sont exclus : leur absence reste un échec visible.
 - **Supervision** : 2 reprises par tâche, SLA de 3 h ; échec ou SLA dépassé envoient une
   notification à `ALERT_WEBHOOK_URL` (`https://ntfy.sh/<sujet>` pour une notification push
   sur téléphone, ou tout webhook Slack / Discord / Google Chat). Test de bout en bout :

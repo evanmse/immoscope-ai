@@ -9,6 +9,8 @@
 - Géorisques : risques recensés par commune (API GASPAR), par lots de codes INSEE.
 
 Toutes sont sous Licence Ouverte 2.0 (ou ODbL pour IDF Mobilités) et sans clé d'API.
+Si un site est indisponible (Géorisques ferme par exemple pendant les fêtes), la dernière
+version collectée est reprise, avec sa vraie date de collecte.
 """
 
 from __future__ import annotations
@@ -22,7 +24,13 @@ import zipfile
 import requests
 
 from immoscope import datalake
-from immoscope.sources.common import departments, file_entry, http_session, write_manifest
+from immoscope.sources.common import (
+    departments,
+    file_entry,
+    http_session,
+    reuse_if_unavailable,
+    write_manifest,
+)
 
 log = logging.getLogger(__name__)
 
@@ -48,6 +56,7 @@ def _get(http: requests.Session, url: str, **kw) -> requests.Response:
     return resp
 
 
+@reuse_if_unavailable("real_estate", "rents")
 def ingest_rents(date_version: str, session: requests.Session | None = None) -> list[str]:
     http = session or http_session()
     datalake.delete_prefix(datalake.path("raw", "real_estate", "rents", date_version))
@@ -73,6 +82,7 @@ def ingest_rents(date_version: str, session: requests.Session | None = None) -> 
     return [f["path"] for f in files]
 
 
+@reuse_if_unavailable("territory", "insee")
 def ingest_insee(date_version: str, session: requests.Session | None = None) -> list[str]:
     http = session or http_session()
     datalake.delete_prefix(datalake.path("raw", "territory", "insee", date_version))
@@ -94,6 +104,7 @@ def ingest_insee(date_version: str, session: requests.Session | None = None) -> 
     return [f["path"] for f in files]
 
 
+@reuse_if_unavailable("territory", "communes")
 def ingest_communes(date_version: str, session: requests.Session | None = None) -> list[str]:
     http = session or http_session()
     datalake.delete_prefix(datalake.path("raw", "territory", "communes", date_version))
@@ -117,6 +128,7 @@ def ingest_communes(date_version: str, session: requests.Session | None = None) 
     return [f["path"] for f in files]
 
 
+@reuse_if_unavailable("mobility", "stations")
 def ingest_stations(date_version: str, session: requests.Session | None = None) -> list[str]:
     http = session or http_session()
     datalake.delete_prefix(datalake.path("raw", "mobility", "stations", date_version))
@@ -145,6 +157,7 @@ def _commune_codes(date_version: str) -> list[str]:
     return codes
 
 
+@reuse_if_unavailable("territory", "risks")
 def ingest_risks(date_version: str, session: requests.Session | None = None, batch: int = 20) -> list[str]:
     http = session or http_session()
     datalake.delete_prefix(datalake.path("raw", "territory", "risks", date_version))

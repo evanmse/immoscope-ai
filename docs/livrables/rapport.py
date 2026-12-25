@@ -271,6 +271,9 @@ bornées (surface, prix, année de construction), dédoublonnage, Parquet partit
 </ul>
 <p><b>Robustesse.</b> Pool Spark de deux places pour la mémoire, deux reprises par tâche, SLA de 3 heures. Une tâche qui
 échoue après ses reprises (ou un SLA dépassé) envoie une notification push (ntfy) avec le lien vers son journal{alerte_txt}. {runs_txt}</p>
+<p><b>Source indisponible.</b> L’unique échec, le 25 décembre, vient de Géorisques, qui a fermé son API pendant les fêtes. Depuis,
+une source de référence (loyers, INSEE, communes, gares, risques) indisponible est remplacée par sa dernière collecte, de 45 jours
+au plus, avec sa vraie date et une alerte. DVF et DPE en sont exclus : leur absence reste un échec visible.</p>
 </section>
 
 <section>

@@ -72,6 +72,8 @@ flowchart LR
 
 - **Idempotence** : chaque tâche supprime puis réécrit le dossier `<dateVersion>` qu'elle
   produit ; chaque index Elasticsearch est recréé pour la date puis l'alias bascule.
+- **Source indisponible** : `reuse_if_unavailable` (`sources/common.py`) reprend la dernière collecte
+  d'une source de référence, 45 jours au plus, et garde sa date d'origine dans le manifeste.
 - **Qualité** : `src/immoscope/quality.py` fait échouer la tâche si les données sont vides,
   dupliquées, incomplètes ou hors des plages plausibles ; le modèle doit battre la baseline.
 - **Alertes** : `src/immoscope/alerts.py` ; `on_failure_callback` (après les reprises) et
