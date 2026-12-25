@@ -353,7 +353,7 @@ faible (peu de ventes ou d’annonces) sont écartées du classement.</p>
 
 <section>
 <h2>9. Exposition : Kibana et application</h2>
-{img('kibana-dashboard', 'Tableau de bord Kibana : indicateurs, carte, top communes, DPE quotidiens, modèle contre baseline, valeur verte.', 'large')}
+{img('kibana-dashboard', 'Haut du tableau de bord Kibana : indicateurs clés, carte de l’ImmoScore et meilleures communes.', 'large')}
 <p>Sept index Elasticsearch (communes, ventes, historique des prix, DPE quotidiens, valeur verte, modèle, métadonnées)
 alimentent Kibana et l’API FastAPI. L’application React propose un simulateur, une carte, une fiche par commune, une page
 Méthode qui documente sources, calculs et limites, et l’article de blog. Le tableau de bord est importé automatiquement

@@ -1,13 +1,13 @@
 // Captures d'écran des livrables (rapport, article) : application publique, et Airflow / Kibana
 // si une session existe (.session.json, créée par login.mjs).
 //   node captures.mjs
-import { existsSync, mkdirSync } from 'node:fs';
-import { launch, APP, AIRFLOW, KIBANA } from './browser.mjs';
+import { mkdirSync } from 'node:fs';
+import { launch, sessionValide, APP, AIRFLOW, KIBANA } from './browser.mjs';
 
 const OUT = 'captures';
 mkdirSync(OUT, { recursive: true });
-const state = existsSync('.session.json') ? '.session.json' : undefined;
 const browser = await launch();
+const state = await sessionValide(browser);
 const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2,
                                            storageState: state, locale: 'fr-FR' });
 const page = await context.newPage();
@@ -44,6 +44,6 @@ if (state) {
   await page.setViewportSize({ width: 1440, height: 1800 });
   await shot('kibana-dashboard-long', `${KIBANA}/app/dashboards#/view/immoscope-dashboard`, { until: 'load', wait: 20000 });
 } else {
-  console.log('Pas de .session.json : captures Airflow et Kibana ignorées (lancer login.mjs).');
+  console.log('Pas de session valide : captures Airflow et Kibana précédentes conservées (lancer login.mjs).');
 }
 await browser.close();

@@ -17,7 +17,21 @@ function findChromium() {
   return undefined; // Playwright cherche alors son propre navigateur
 }
 
-export const launch = (opts = {}) => chromium.launch({ executablePath: findChromium(), ...opts });
 export const APP = process.env.APP_URL ?? 'https://immoscope-ai.web.app';
 export const AIRFLOW = process.env.AIRFLOW_URL ?? 'https://immoscope-airflow.web.app';
 export const KIBANA = process.env.KIBANA_URL ?? 'https://immoscope-kibana.web.app';
+export const launch = (opts = {}) => chromium.launch({ executablePath: findChromium(), ...opts });
+
+// Session Airflow + Kibana enregistrée par login.mjs, si elle est encore acceptée par les deux.
+export async function sessionValide(browser) {
+  if (!existsSync('.session.json')) return undefined;
+  const context = await browser.newContext({ storageState: '.session.json' });
+  const ok = await Promise.all([`${AIRFLOW}/home`, `${KIBANA}/app/home`].map(async (url) => {
+    const page = await context.newPage();
+    await page.goto(url, { waitUntil: 'load', timeout: 40_000 }).catch(() => {});
+    await page.waitForTimeout(2500);
+    return !new URL(page.url()).pathname.startsWith('/login') && page.url().startsWith('https://');
+  }));
+  await context.close();
+  return ok.every(Boolean) ? '.session.json' : undefined;
+}

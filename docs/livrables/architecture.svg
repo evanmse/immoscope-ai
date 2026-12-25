@@ -1,0 +1,45 @@
+<svg viewBox="0 0 900 330" xmlns="http://www.w3.org/2000/svg" font-family="Inter, Helvetica, Arial" font-size="12">
+ <defs><marker id="f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+  <path d="M0 0L10 5L0 10z" fill="#566072"/></marker></defs>
+ <rect x="0" y="0" width="900" height="330" fill="#fff"/>
+ <g fill="#eef0fa" stroke="#2f3c8f">
+  <rect x="10" y="40" width="150" height="250" rx="8"/></g>
+ <text x="85" y="30" text-anchor="middle" font-weight="700">7 sources ouvertes</text>
+ <g font-size="11"><text x="22" y="66">DVF (DGFiP / Etalab)</text><text x="22" y="98">DPE ADEME (hebdo.)</text>
+ <text x="22" y="130">Carte des loyers (ANIL)</text><text x="22" y="162">INSEE Melodi</text>
+ <text x="22" y="194">geo.api.gouv.fr</text><text x="22" y="226">IDF Mobilités (gares)</text>
+ <text x="22" y="258">Géorisques (GASPAR)</text></g>
+ <rect x="190" y="10" width="520" height="310" rx="10" fill="#f8f9fb" stroke="#cdd2db" stroke-dasharray="5 4"/>
+ <text x="450" y="30" text-anchor="middle" font-weight="700">Airflow : DAG quotidien immoscope_pipeline (VM GCE, Docker)</text>
+ <g stroke="#157a43" fill="#e8f5ed"><rect x="205" y="50" width="490" height="150" rx="8"/></g>
+ <text x="450" y="68" text-anchor="middle" font-weight="700" fill="#157a43">Data lake GCS : data/&lt;couche&gt;/&lt;groupe&gt;/&lt;entité&gt;/&lt;dateVersion&gt;/&lt;partition&gt;</text>
+ <g fill="#fff" stroke="#157a43"><rect x="220" y="85" width="135" height="95" rx="6"/><rect x="383" y="85" width="135" height="95" rx="6"/>
+  <rect x="546" y="85" width="135" height="95" rx="6"/></g>
+ <g text-anchor="middle"><text x="287" y="105" font-weight="700">raw</text><text x="287" y="125" font-size="11">JSON / CSV bruts</text>
+ <text x="287" y="141" font-size="11">tels que reçus, datés</text><text x="287" y="157" font-size="11">+ manifeste</text>
+ <text x="450" y="105" font-weight="700">formatted</text><text x="450" y="125" font-size="11">Parquet typé, UTC</text>
+ <text x="450" y="141" font-size="11">contrôles qualité</text><text x="450" y="157" font-size="11">bloquants</text>
+ <text x="613" y="105" font-weight="700">usage</text><text x="613" y="125" font-size="11">indicateurs, ventes x DPE</text>
+ <text x="613" y="141" font-size="11">prédictions ML</text><text x="613" y="157" font-size="11">ImmoScore</text></g>
+ <g stroke="#566072" marker-end="url(#f)"><line x1="160" y1="132" x2="218" y2="132"/><line x1="355" y1="132" x2="381" y2="132"/>
+  <line x1="518" y1="132" x2="544" y2="132"/></g>
+ <g fill="#fdf4e1" stroke="#8a5300"><rect x="383" y="215" width="135" height="40" rx="6"/><rect x="546" y="215" width="135" height="40" rx="6"/>
+  <rect x="220" y="215" width="135" height="40" rx="6"/></g>
+ <g text-anchor="middle" font-size="11"><text x="287" y="232" font-weight="700">Python requests</text><text x="287" y="246">ingestion API</text>
+ <text x="450" y="232" font-weight="700">Apache Spark</text><text x="450" y="246">formatage, jointures</text>
+ <text x="613" y="232" font-weight="700">scikit-learn + Iceberg</text><text x="613" y="246" font-size="10">modèle, tables versionnées</text></g>
+ <g fill="#fff" stroke="#2f3c8f"><rect x="300" y="268" width="300" height="40" rx="6"/></g>
+ <text x="450" y="286" text-anchor="middle" font-weight="700">Elasticsearch 8 : index versionnés + alias</text>
+ <text x="450" y="300" text-anchor="middle" font-size="11">bascule atomique, comptes et rôles X-Pack</text>
+ <g stroke="#566072" marker-end="url(#f)"><path d="M560 180V207H532V266" fill="none"/></g>
+ <g fill="#eef0fa" stroke="#2f3c8f"><rect x="740" y="60" width="150" height="70" rx="8"/><rect x="740" y="150" width="150" height="70" rx="8"/>
+  <rect x="740" y="240" width="150" height="70" rx="8"/></g>
+ <g text-anchor="middle"><text x="815" y="85" font-weight="700">Application</text><text x="815" y="102" font-size="11">FastAPI + React</text>
+ <text x="815" y="117" font-size="11">immoscope-ai.web.app</text>
+ <text x="815" y="175" font-weight="700">Kibana</text><text x="815" y="192" font-size="11">tableau de bord</text>
+ <text x="815" y="207" font-size="11">immoscope-kibana.web.app</text>
+ <text x="815" y="265" font-weight="700">Airflow UI</text><text x="815" y="282" font-size="11">suivi des runs</text>
+ <text x="815" y="297" font-size="11">immoscope-airflow.web.app</text></g>
+ <g stroke="#566072" marker-end="url(#f)"><path d="M600 288H724V95H738" fill="none"/>
+  <path d="M724 185H738" fill="none"/><path d="M710 305H738" fill="none"/></g>
+</svg>
