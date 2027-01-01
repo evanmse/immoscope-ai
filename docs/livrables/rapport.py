@@ -22,7 +22,7 @@ APP = os.environ.get("APP_URL", "https://immoscope-ai.web.app").rstrip("/")
 AIRFLOW = os.environ.get("AIRFLOW_URL", "https://immoscope-airflow.web.app")
 KIBANA = os.environ.get("KIBANA_URL", "https://immoscope-kibana.web.app")
 GITHUB = "https://github.com/evanmse/immoscope-ai"
-AUTEURS = os.environ.get("AUTEURS", "Evan Masse")
+AUTEURS = os.environ.get("AUTEURS", "Evan Masse, Bryan De Faria")
 DEPS = {"75": "Paris", "77": "Seine-et-Marne", "78": "Yvelines", "91": "Essonne", "92": "Hauts-de-Seine",
         "93": "Seine-Saint-Denis", "94": "Val-de-Marne", "95": "Val-d'Oise"}
 
